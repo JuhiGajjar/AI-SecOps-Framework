@@ -44,3 +44,4 @@ class EmptyValidator(BaseValidator):
             return False, "Input prompt is empty or contains only whitespace", None
 
         return True, None, None
+        
