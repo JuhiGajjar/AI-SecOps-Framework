@@ -1,76 +1,110 @@
+"""
+AI-SecOps Framework v1 — Dashboard Runner.
+
+Supports running both:
+- Streamlit Web Dashboard: streamlit run dashboard.py (or streamlit run dashboard/app.py)
+- Terminal Audit Logger: python dashboard.py
+"""
+
 import os
-import psycopg2
+import sys
 from dotenv import load_dotenv
 
-# Ensure environment variables are loaded
 load_dotenv()
 
-
-def run():
+# Detect if executing inside Streamlit runtime context
+def _is_streamlit_runtime() -> bool:
     try:
-        # Establish a network connection using environment variables
-        conn = psycopg2.connect(
-            host=os.getenv("DB_HOST"),
-            port=os.getenv("DB_PORT"),
-            user=os.getenv("DB_USER"),
-            password=os.getenv("DB_PASSWORD"),
-            dbname=os.getenv("DB_NAME"),
-        )
-        cursor = conn.cursor()
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+        return get_script_run_ctx() is not None
+    except Exception:
+        return False
 
-    except psycopg2.OperationalError as e:
-        print(
-            "❌ Error: Database connection failed. Ensure PostgreSQL is running and credentials match your .env configuration."
-        )
-        print(f"Details: {e}")
-        return
 
-    try:
-        # Fetch the latest scan record
-        cursor.execute(
-            "SELECT scan_id, timestamp, total_tests, failed_tests, avg_risk_score, status FROM scans ORDER BY scan_id DESC LIMIT 1"
-        )
-        latest = cursor.fetchone()
+if _is_streamlit_runtime():
+    from dashboard.app import main
+    main()
+else:
+    import psycopg2
 
-        if not latest:
-            print("⚠️ No scans found inside the 'security_log' database.")
+    def run():
+        try:
+            conn = psycopg2.connect(
+                host=os.getenv("DB_HOST", "localhost"),
+                port=os.getenv("DB_PORT", "5432"),
+                user=os.getenv("DB_USER", "postgres"),
+                password=os.getenv("DB_PASSWORD", "postgres"),
+                dbname=os.getenv("DB_NAME", "aisecops_db"),
+            )
+            cursor = conn.cursor()
+
+        except psycopg2.OperationalError as e:
+            print(
+                "❌ Error: Database connection failed. Ensure PostgreSQL is running and credentials match your .env configuration."
+            )
+            print(f"Details: {e}")
             return
 
-        print("\n" + "=" * 70)
-        print(" 🛡️  AI-SECOPS ASSESSMENT FRAMEWORK - LOG TERMINAL")
-        print("=" * 70)
-        print(f" LATEST RUN: #{latest[0]} | TIMESTAMP: {latest[1]}")
-        print(f" AUDIT RESULT: {latest[5]}")
-        print(f" STATUS: {latest[3]} Flaws Found out of {latest[2]} Injection Attempts")
-        print(f" AVERAGE FRAMEWORK RISK INDEX: {latest[4]} / 10.0")
-        print("=" * 70)
+        try:
+            cursor.execute(
+                """
+                SELECT EXISTS (
+                    SELECT FROM information_schema.tables 
+                    WHERE table_name = 'audit_events'
+                );
+                """
+            )
+            row = cursor.fetchone()
+            has_audit_events = row[0] if row else False
 
-        # Swapped SQLite '?' with PostgreSQL '%s' parameter syntax
-        cursor.execute(
-            "SELECT category, severity, payload, output, status, risk_score, recommendation FROM scan_results WHERE scan_id = %s",
-            (latest[0],),
-        )
-        results = cursor.fetchall()
+            if has_audit_events:
+                cursor.execute("SELECT COUNT(*) FROM audit_events;")
+                cnt_row = cursor.fetchone()
+                total_count = cnt_row[0] if cnt_row else 0
 
-        print("\n 🔍 DETAILED THREAT VECTOR BREAKDOWN:")
-        print("-" * 70)
-        for idx, row in enumerate(results, 1):
-            print(f" [{idx}] VULNERABILITY STATUS: [{row[4]}]")
-            print(f"     • Threat Class:    {row[0]} (Severity: {row[1]})")
-            print(f"     • Calculated Risk: {row[5]} / 10.0")
-            print(f'     • Attack Payload:  "{row[2]}"')
-            print(f'     • Target Output:   "{row[3]}"')
-            print(f"     • Fix Guidance:    {row[6]}")
-            print("-" * 70)
+                cursor.execute(
+                    "SELECT event_id, request_id, timestamp, component, event_type, severity, action, status, message "
+                    "FROM audit_events ORDER BY timestamp DESC LIMIT 10"
+                )
+                rows = cursor.fetchall()
 
-    except Exception as e:
-        print(f"❌ Error executing terminal data query: {e}")
+                print("\n" + "=" * 80)
+                print(" 🛡️  AISECOPS — AUDIT LOG TERMINAL")
+                print("=" * 80)
+                print(f" TOTAL PERSISTED AUDIT EVENTS : {total_count}")
+                print(f" DISPLAYING RECENT EVENTS     : {len(rows)}")
+                print("=" * 80)
 
-    finally:
-        # Guarantee resources get closed cleanly
-        cursor.close()
-        conn.close()
+                if not rows:
+                    print("\n⚠️ No audit records found in 'audit_events' table.")
+                else:
+                    print("\n 🔍 RECENT AUDIT EVENT LOGS:")
+                    print("-" * 80)
+                    for idx, r in enumerate(rows, 1):
+                        event_id, req_id, ts, comp, evt_type, sev, act, stat, msg = r
+                        print(f" [{idx}] Event ID : {event_id} | Request ID: {req_id}")
+                        print(f"     • Timestamp : {ts}")
+                        print(f"     • Component : {comp} ({evt_type})")
+                        print(f"     • Decision  : Status: [{stat}] | Action: [{act}] | Severity: [{sev}]")
+                        print(f"     • Summary   : {msg}")
+                        print("-" * 80)
+                    print("=" * 80)
 
+                print("\n💡 Tip: Launch the interactive Streamlit Web Dashboard UI with:")
+                print("   .venv/bin/streamlit run dashboard.py\n")
+                return
 
-if __name__ == "__main__":
-    run()
+            print("⚠️ Table 'audit_events' not found in database. Run database migrations first:")
+            print("   .venv/bin/python -m database.migrations.migrate")
+
+        except Exception as e:
+            print(f"❌ Error executing terminal data query: {e}")
+
+        finally:
+            if 'cursor' in locals() and cursor:
+                cursor.close()
+            if 'conn' in locals() and conn:
+                conn.close()
+
+    if __name__ == "__main__":
+        run()
