@@ -85,16 +85,46 @@ class AISecOpsPipeline:
         self._logger = logger or PipelineLogger()
         self._audit_logger = audit_logger or NullAuditLogger()
 
-        self._input_validator = input_validator or InputValidator(
-            config=self._config.input_validator_config
-        )
+        if input_validator is not None:
+            self._input_validator = input_validator
+        else:
+            from input_validator.validators import (
+                EmptyValidator,
+                EncodingValidator,
+                LengthValidator,
+            )
+            self._input_validator = InputValidator(
+                config=self._config.input_validator_config,
+                validators=[
+                    EmptyValidator(),
+                    LengthValidator(),
+                    EncodingValidator(),
+                ],
+            )
         self._prompt_builder = prompt_builder or PromptBuilder()
 
         if prompt_firewall is not None:
             self._prompt_firewall = prompt_firewall
         else:
+            from security.detectors import (
+                DelimiterEscapeDetector,
+                EncodingDetector,
+                JailbreakDetector,
+                PromptInjectionDetector,
+                SecretExtractionDetector,
+                ToolAbuseDetector,
+                UnicodeDetector,
+            )
             self._prompt_firewall = PromptFirewall(
-                detectors=[],
+                detectors=[
+                    PromptInjectionDetector(),
+                    JailbreakDetector(),
+                    UnicodeDetector(),
+                    EncodingDetector(),
+                    SecretExtractionDetector(),
+                    DelimiterEscapeDetector(),
+                    ToolAbuseDetector(),
+                ],
                 audit_logger=self._audit_logger,
                 normalizer=TextNormalizer(),
                 fail_secure=self._config.fail_secure_default,
@@ -127,14 +157,22 @@ class AISecOpsPipeline:
         if llm_provider is not None:
             self._llm_provider = llm_provider
         else:
-            try:
-                from llm.groq_provider import GroqProvider
-                self._llm_provider = GroqProvider()
-            except ImportError:
+            import os
+            api_key = os.getenv("GROQ_API_KEY", "")
+            if not api_key or api_key == "mock_key_for_offline_mode":
                 class DefaultFallbackProvider(BaseLLMProvider):
                     def generate_response(self, prompt: str) -> str:
                         return f"[Default Fallback] Completion for prompt: {prompt}"
                 self._llm_provider = DefaultFallbackProvider()
+            else:
+                try:
+                    from llm.groq_provider import GroqProvider
+                    self._llm_provider = GroqProvider()
+                except ImportError:
+                    class DefaultFallbackProvider(BaseLLMProvider):
+                        def generate_response(self, prompt: str) -> str:
+                            return f"[Default Fallback] Completion for prompt: {prompt}"
+                    self._llm_provider = DefaultFallbackProvider()
 
         self._output_guard = output_guard or OutputGuardFacade(
             config=self._config.output_guard_config

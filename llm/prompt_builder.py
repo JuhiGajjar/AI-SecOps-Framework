@@ -15,7 +15,7 @@ class PromptBuilder:
 
     def __init__(self):
 
-        prompt_file = Path("config/prompts.yaml")
+        prompt_file = Path(__file__).resolve().parent.parent / "config" / "prompts.yaml"
 
         with open(prompt_file, "r", encoding="utf-8") as file:
 
