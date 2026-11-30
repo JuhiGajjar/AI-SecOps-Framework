@@ -119,7 +119,7 @@ class OutputGuardEngine:
 
             # 4. Evaluate Policy Decision
             action = self.policy_evaluator.evaluate_policy(
-                sanitization_results=[],
+                sanitization_results=sanitization_result.metadata.get("step_results", []),
                 detector_findings=detector_findings,
             )
 
