@@ -198,6 +198,23 @@ cp .env.example .env
 Example `.env` configuration:
 ```env
 GROQ_API_KEY=your_groq_api_key_here
+```
+
+---
+
+## 📊 Running the Benchmark
+
+Run the offline evaluation harness against `attacks/` (or custom `.json`/`.jsonl`/`.csv` datasets) without hitting live LLMs or writing to PostgreSQL:
+
+```bash
+python -m evaluation.run_benchmark --datasets attacks/ --stub-llm
+```
+
+Reports (`results.csv`, `bypasses.csv`, `false_positives.csv`, `summary.json`) are written to `reports/run_<timestamp>_<id>/`. To compare against a baseline run:
+
+```bash
+python -m evaluation.run_benchmark --datasets attacks/ --stub-llm --compare reports/run_A/summary.json
+```
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/aisecops_db
 DB_HOST=localhost
 DB_PORT=5432
