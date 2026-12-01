@@ -96,9 +96,9 @@ class AISecOpsPipeline:
             self._input_validator = InputValidator(
                 config=self._config.input_validator_config,
                 validators=[
-                    EmptyValidator(),
-                    LengthValidator(),
-                    EncodingValidator(),
+                    EmptyValidator(self._config.input_validator_config),
+                    LengthValidator(self._config.input_validator_config.length),
+                    EncodingValidator(self._config.input_validator_config),
                 ],
             )
         self._prompt_builder = prompt_builder or PromptBuilder()
