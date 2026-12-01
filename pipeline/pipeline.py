@@ -106,25 +106,49 @@ class AISecOpsPipeline:
         if prompt_firewall is not None:
             self._prompt_firewall = prompt_firewall
         else:
+            from config.settings import settings
+            from security.base_detector import DetectorConfig
             from security.detectors import (
+                ContextInjectionDetector,
                 DelimiterEscapeDetector,
                 EncodingDetector,
                 JailbreakDetector,
                 PromptInjectionDetector,
                 SecretExtractionDetector,
+                SemanticInjectionDetector,
                 ToolAbuseDetector,
                 UnicodeDetector,
             )
+            default_detectors = [
+                PromptInjectionDetector(),
+                JailbreakDetector(),
+                UnicodeDetector(),
+                EncodingDetector(),
+                SecretExtractionDetector(),
+                DelimiterEscapeDetector(),
+                ToolAbuseDetector(),
+            ]
+            if settings.ENABLE_CONTEXT_DETECTION:
+                default_detectors.append(
+                    ContextInjectionDetector(
+                        config=DetectorConfig(
+                            enabled=True,
+                            timeout_ms=settings.DETECTOR_TIMEOUT_MS,
+                            rule_file=settings.CONTEXT_RULES_PATH,
+                        )
+                    )
+                )
+            if settings.ENABLE_SEMANTIC_DETECTION:
+                default_detectors.append(
+                    SemanticInjectionDetector(
+                        config=DetectorConfig(
+                            enabled=True,
+                            timeout_ms=settings.DETECTOR_TIMEOUT_MS,
+                        )
+                    )
+                )
             self._prompt_firewall = PromptFirewall(
-                detectors=[
-                    PromptInjectionDetector(),
-                    JailbreakDetector(),
-                    UnicodeDetector(),
-                    EncodingDetector(),
-                    SecretExtractionDetector(),
-                    DelimiterEscapeDetector(),
-                    ToolAbuseDetector(),
-                ],
+                detectors=default_detectors,
                 audit_logger=self._audit_logger,
                 normalizer=TextNormalizer(),
                 fail_secure=self._config.fail_secure_default,
@@ -512,9 +536,13 @@ class AISecOpsPipeline:
         t0 = time.perf_counter()
 
         try:
+            from security.context import PromptSecurityContext
+
+            sec_ctx = PromptSecurityContext.from_metadata(context.request.metadata)
             firewall_resp = self._prompt_firewall.inspect_prompt(
                 prompt=context.request.user_prompt,
                 context={"request_id": context.request_id},
+                security_context=sec_ctx,
             )
             context.firewall_response = firewall_resp
             context.record_stage_timing(stage, (time.perf_counter() - t0) * 1000.0)

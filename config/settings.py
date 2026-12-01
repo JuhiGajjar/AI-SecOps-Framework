@@ -41,6 +41,14 @@ class Settings(BaseSettings):
     # -------------------------
     LOG_LEVEL: str = "INFO"
 
+    # -------------------------
+    # Context-Aware Firewall
+    # -------------------------
+    ENABLE_CONTEXT_DETECTION: bool = True
+    ENABLE_SEMANTIC_DETECTION: bool = False
+    CONTEXT_RULES_PATH: str = "security/rules/context_rules.yaml"
+    DETECTOR_TIMEOUT_MS: int = 1000
+
     model_config = SettingsConfigDict(
         env_file=".env",
         extra="ignore"

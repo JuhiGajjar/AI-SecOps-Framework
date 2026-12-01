@@ -100,7 +100,12 @@ class PromptFirewall:
         self._normalizer = normalizer
         self._fail_secure = fail_secure
 
-    def inspect_prompt(self, prompt: str, context: dict[str, Any] | None = None) -> FirewallResponse:
+    def inspect_prompt(
+        self,
+        prompt: str,
+        context: dict[str, Any] | None = None,
+        security_context: Any | None = None,
+    ) -> FirewallResponse:
         """
         Inspects a prompt string by executing the full validation pipeline.
 
@@ -134,13 +139,16 @@ class PromptFirewall:
             raise FirewallError(f"Normalizer failed unexpectedly: {e}") from e
 
         request_id = context.get("request_id", "unknown") if context else "unknown"
+        detector_context: dict[str, Any] = dict(context) if context else {}
+        if security_context is not None:
+            detector_context["security_context"] = security_context
         results: list[DetectionResult] = []
 
         # Execute every detector sequentially
         for detector in self._detectors:
             detector_start = time.perf_counter()
             try:
-                result = detector.detect(normalized_prompt, context)
+                result = detector.detect(normalized_prompt, detector_context)
                 results.append(result)
             except DetectorExecutionError as dee:
                 if self._fail_secure:
