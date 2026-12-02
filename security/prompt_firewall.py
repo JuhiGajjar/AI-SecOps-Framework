@@ -10,6 +10,8 @@ from security.enums import DetectionStatus, SeverityLevel, ThreatType
 from security.exceptions import DetectorExecutionError, FirewallError, NormalizationError, ValidationError
 from security.models import DetectionResult, FirewallResponse
 from security.normalizer import TextNormalizer
+from security.preprocessing import SecurityPreprocessor
+from security.prompt_segments import PromptSegmentManager
 
 class PromptFirewall:
     """
@@ -99,6 +101,8 @@ class PromptFirewall:
         self._audit_logger = audit_logger
         self._normalizer = normalizer
         self._fail_secure = fail_secure
+        self._preprocessor = SecurityPreprocessor(normalizer=normalizer)
+        self._segment_manager = PromptSegmentManager()
 
     def inspect_prompt(
         self,
@@ -128,11 +132,12 @@ class PromptFirewall:
 
         start_time = time.perf_counter()
 
-        # Normalize prompt (allowing ValidationError and NormalizationError to propagate naturally)
+        # Normalize & preprocess prompt (allowing ValidationError and NormalizationError to propagate naturally)
         try:
             norm_result = self._normalizer.normalize_text(prompt)
             normalized_prompt = norm_result.normalized_text
             norm_metadata = norm_result.metadata
+            preprocessed = self._preprocessor.preprocess(prompt)
         except (ValidationError, NormalizationError):
             raise
         except Exception as e:
@@ -140,6 +145,7 @@ class PromptFirewall:
 
         request_id = context.get("request_id", "unknown") if context else "unknown"
         detector_context: dict[str, Any] = dict(context) if context else {}
+        detector_context["preprocessed"] = preprocessed
         if security_context is not None:
             detector_context["security_context"] = security_context
             segs = getattr(security_context, "segments", None)
@@ -147,8 +153,22 @@ class PromptFirewall:
                 norm_segs = []
                 for seg in segs:
                     seg_norm = self._normalizer.normalize_text(seg.content).normalized_text
-                    norm_segs.append(seg.model_copy(update={"content": seg_norm}))
+                    norm_segs.append(
+                        seg.model_copy(update={"content": seg_norm})
+                        if hasattr(seg, "model_copy")
+                        else self._segment_manager.create_segment(
+                            content=seg_norm,
+                            source_type=seg.source_type,
+                            trust_level=seg.trust_level,
+                            segment_id=getattr(seg, "segment_id", None),
+                            metadata=getattr(seg, "metadata", None),
+                        )
+                    )
                 detector_context["segments"] = norm_segs
+            else:
+                detector_context["segments"] = self._segment_manager.from_raw_prompt(normalized_prompt)
+        else:
+            detector_context["segments"] = self._segment_manager.from_raw_prompt(normalized_prompt)
         results: list[DetectionResult] = []
 
         # Execute every detector sequentially
