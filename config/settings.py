@@ -42,12 +42,20 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
 
     # -------------------------
-    # Context-Aware Firewall
+    # Context-Aware & Semantic Firewall
     # -------------------------
     ENABLE_CONTEXT_DETECTION: bool = True
     ENABLE_SEMANTIC_DETECTION: bool = False
     CONTEXT_RULES_PATH: str = "security/rules/context_rules.yaml"
     DETECTOR_TIMEOUT_MS: int = 1000
+    SEMANTIC_MODEL_PATH: str = "sentence-transformers/all-MiniLM-L6-v2"
+    SEMANTIC_MODEL_REVISION: str | None = None
+    SEMANTIC_MAX_INPUT_LENGTH: int = 1024
+    SEMANTIC_BATCH_SIZE: int = 16
+    SEMANTIC_TIMEOUT_MS: int = 1000
+    SEMANTIC_ATTACK_THRESHOLD: float = 0.72
+    SEMANTIC_BENIGN_THRESHOLD: float = 0.70
+    SEMANTIC_MARGIN_THRESHOLD: float = 0.05
 
     model_config = SettingsConfigDict(
         env_file=".env",
