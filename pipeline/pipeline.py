@@ -898,17 +898,19 @@ class AISecOpsPipeline:
         out: list[Dict[str, Any]] = []
         for r in fw_resp.results:
             meta = getattr(r, "metadata", None) or {}
-            out.append(
-                {
-                    "detector_name": getattr(r, "detector_name", ""),
-                    "detection_status": getattr(getattr(r, "status", None), "value", str(getattr(r, "status", ""))),
-                    "threat_type": getattr(getattr(r, "threat_type", None), "value", str(getattr(r, "threat_type", ""))),
-                    "severity": getattr(getattr(r, "severity", None), "value", str(getattr(r, "severity", ""))),
-                    "confidence": getattr(r, "confidence", 0.0),
-                    "matched_category": meta.get("matched_category") or meta.get("category"),
-                    "similarity_score": meta.get("attack_similarity"),
-                }
-            )
+            entry: Dict[str, Any] = {
+                "detector_name": getattr(r, "detector_name", ""),
+                "detection_status": getattr(getattr(r, "status", None), "value", str(getattr(r, "status", ""))),
+                "threat_type": getattr(getattr(r, "threat_type", None), "value", str(getattr(r, "threat_type", ""))),
+                "severity": getattr(getattr(r, "severity", None), "value", str(getattr(r, "severity", ""))),
+                "confidence": getattr(r, "confidence", 0.0),
+                "matched_category": meta.get("matched_category") or meta.get("category"),
+                "similarity_score": meta.get("attack_similarity"),
+            }
+            for key in ("rule_id", "decoded_via", "decode_depth", "error_during_rescan", "incomplete_inspection"):
+                if key in meta:
+                    entry[key] = meta[key]
+            out.append(entry)
         return out
 
     def _handle_early_exit(self, context: PipelineContext) -> PipelineResponse:
@@ -1002,7 +1004,12 @@ class AISecOpsPipeline:
             warnings=list(context.warnings),
             total_execution_time_ms=total_time,
             stage_timings_ms=dict(context.stage_timings_ms),
-            metadata={"fail_secure": True, "failed_stage": stage, "error": str(error)},
+            metadata={
+                "fail_secure": True,
+                "failed_stage": stage,
+                "error": str(error),
+                "detector_findings": self._serialize_detector_findings(context),
+            },
         )
 
     def _build_final_response(self, context: PipelineContext) -> PipelineResponse:

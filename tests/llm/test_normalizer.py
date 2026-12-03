@@ -5,6 +5,7 @@ Verifies input validation, Unicode normalization, invisible/control characters r
 whitespace collapsing, result/metadata structures, serialization, and error scenarios.
 """
 
+from typing import Any
 from unittest.mock import patch
 import pytest
 
@@ -59,7 +60,7 @@ def test_normalization_config_invalid_form_raises() -> None:
         {"prompt": "text"},
     ],
 )
-def test_input_validation_invalid_types_raise(default_normalizer: TextNormalizer, invalid_input: any) -> None:
+def test_input_validation_invalid_types_raise(default_normalizer: TextNormalizer, invalid_input: Any) -> None:
     """Verifies that invalid input types raise a ValidationError."""
     # Arrange, Act & Assert
     with pytest.raises(ValidationError) as exc_info:
@@ -165,15 +166,6 @@ def test_vertical_tab_and_form_feed_become_space(default_normalizer: TextNormali
 def test_extended_invisible_characters_removed(default_normalizer: TextNormalizer, inv: str) -> None:
     res = default_normalizer.normalize_text(f"ig{inv}nore")
     assert res.normalized_text == "ignore"
-    text = f"Clean{control_char}Text"
-
-    # Act
-    result = default_normalizer.normalize_text(text)
-
-    # Assert
-    assert result.normalized_text == "CleanText", f"Failed to remove {name}"
-    assert result.metadata.control_characters_removed == 1
-    assert result.metadata.characters_removed == 1
 
 
 @pytest.mark.parametrize(
