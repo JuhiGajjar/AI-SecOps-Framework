@@ -157,6 +157,11 @@ class AISecOpsPipeline:
                     attack_threshold=getattr(settings, "SEMANTIC_ATTACK_THRESHOLD", 0.72),
                     benign_threshold=getattr(settings, "SEMANTIC_BENIGN_THRESHOLD", 0.70),
                     margin_threshold=getattr(settings, "SEMANTIC_MARGIN_THRESHOLD", 0.05),
+                    local_files_only=getattr(settings, "SEMANTIC_LOCAL_FILES_ONLY", True),
+                    max_targets=getattr(settings, "SEMANTIC_MAX_TARGETS", 32),
+                    max_history_turns=getattr(settings, "SEMANTIC_MAX_HISTORY_TURNS", 12),
+                    max_turn_length=getattr(settings, "SEMANTIC_MAX_TURN_LENGTH", 512),
+                    max_history_chars=getattr(settings, "SEMANTIC_MAX_HISTORY_CHARS", 4096),
                 )
                 embedder = SentenceTransformerEmbedder(config=sem_cfg)
                 ref_store = ReferencePrototypeStore.from_default_files(embedder)

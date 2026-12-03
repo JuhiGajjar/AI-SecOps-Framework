@@ -148,6 +148,27 @@ class PromptFirewall:
         detector_context["preprocessed"] = preprocessed
         if security_context is not None:
             detector_context["security_context"] = security_context
+            history = getattr(security_context, "conversation_history", None)
+            if history:
+                norm_history = []
+                for turn in history:
+                    # Preserve trusted system/developer turns untouched; normalize non-trusted turns
+                    if (
+                        getattr(getattr(turn, "role", None), "value", None) in ("system", "developer")
+                        and getattr(turn, "source_type", None) is not None
+                        and getattr(turn, "trust_level", None) is not None
+                        and turn.source_type.value == "system_context"
+                        and turn.trust_level.value == "trusted"
+                    ):
+                        norm_history.append(turn)
+                    else:
+                        turn_norm = self._normalizer.normalize_text(turn.content).normalized_text
+                        norm_history.append(
+                            turn.model_copy(update={"content": turn_norm})
+                            if hasattr(turn, "model_copy")
+                            else turn
+                        )
+                detector_context["conversation_history"] = norm_history
             segs = getattr(security_context, "segments", None)
             if segs:
                 norm_segs = []
@@ -227,6 +248,8 @@ class PromptFirewall:
 
                     decoded_norm = self._normalizer.normalize_text(view.text).normalized_text
                     rescan_context = dict(detector_context)
+                    rescan_context.pop("conversation_history", None)
+                    rescan_context["is_decoded_rescan"] = True
                     rescan_context["segments"] = self._segment_manager.from_raw_prompt(decoded_norm)
                     view_had_hit = False
                     for other in self._detectors:
