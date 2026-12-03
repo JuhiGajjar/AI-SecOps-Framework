@@ -538,9 +538,19 @@ class AISecOpsPipeline:
         t0 = time.perf_counter()
 
         try:
-            draft_prompt = self._prompt_builder.build_prompt(
-                context.request.user_prompt
-            )
+            if hasattr(self._prompt_builder, "build_structured_prompt"):
+                from security.context import PromptSecurityContext
+
+                untrusted_ctx = PromptSecurityContext.from_metadata(context.request.metadata)
+                structured = self._prompt_builder.build_structured_prompt(
+                    context.request.user_prompt,
+                    security_context=untrusted_ctx,
+                )
+                draft_prompt = structured.rendered_prompt
+            else:
+                draft_prompt = self._prompt_builder.build_prompt(
+                    context.request.user_prompt
+                )
             context.draft_prompt = draft_prompt
             context.record_stage_timing(stage, (time.perf_counter() - t0) * 1000.0)
             self._logger.log_stage_complete(
@@ -572,7 +582,15 @@ class AISecOpsPipeline:
         try:
             from security.context import PromptSecurityContext
 
-            sec_ctx = PromptSecurityContext.from_metadata(context.request.metadata)
+            trusted_segs = (
+                self._prompt_builder.build_application_segments()
+                if hasattr(self._prompt_builder, "build_application_segments")
+                else None
+            )
+            sec_ctx = PromptSecurityContext.from_metadata(
+                context.request.metadata,
+                trusted_segments=trusted_segs,
+            )
             firewall_resp = self._prompt_firewall.inspect_prompt(
                 prompt=context.request.user_prompt,
                 context={"request_id": context.request_id},
