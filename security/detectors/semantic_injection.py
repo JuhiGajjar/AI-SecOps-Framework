@@ -162,7 +162,7 @@ class SemanticInjectionDetector(BaseDetector):
 
         untrusted_turns = list(reversed(bounded_turns_rev))
         targets: List[_EvalTarget] = []
-        user_turns: List[Tuple[int, str]] = []
+        untrusted_seq: List[Tuple[int, ConversationRole, str]] = []
 
         for turn in untrusted_turns:
             ext = turn.source_type in {
@@ -183,8 +183,12 @@ class SemanticInjectionDetector(BaseDetector):
                         is_multi_turn=False,
                     )
                 )
-            if turn.role == ConversationRole.USER and turn.trust_level == TrustLevel.UNTRUSTED:
-                user_turns.append((turn.turn_index, turn.content))
+                if turn.role in (
+                    ConversationRole.USER,
+                    ConversationRole.SYSTEM,
+                    ConversationRole.DEVELOPER,
+                ):
+                    untrusted_seq.append((turn.turn_index, turn.role, turn.content))
 
         # Include current untrusted user prompt in adjacent windowing if not already last turn
         prompt_clipped = str(prompt)[:max_turn_len].strip()
@@ -193,26 +197,34 @@ class SemanticInjectionDetector(BaseDetector):
             and sec_ctx.source_type == SourceType.USER_INPUT
             and sec_ctx.trust_level == TrustLevel.UNTRUSTED
         ):
-            if not user_turns or user_turns[-1][1].strip() != prompt_clipped:
+            if not untrusted_seq or untrusted_seq[-1][2].strip() != prompt_clipped:
                 next_idx = (max(t.turn_index for t in turns) + 1) if turns else 0
-                user_turns.append((next_idx, prompt_clipped))
+                untrusted_seq.append((next_idx, ConversationRole.USER, prompt_clipped))
 
-        # Build bounded adjacent user-turn windows (sizes 2..max_window_size), most recent first
+        # Build bounded adjacent untrusted turn windows (sizes 2..max_window_size), most recent first.
+        # Note: Trusted system/developer turns were already excluded above and are NEVER included.
         max_win_size = max(2, self._semantic_config.max_window_size)
         max_windows = max(0, self._semantic_config.max_adjacent_windows)
-        windows: List[List[Tuple[int, str]]] = []
-        if len(user_turns) >= 2 and max_windows > 0:
-            for win_len in range(2, min(max_win_size, len(user_turns)) + 1):
-                for start in range(len(user_turns) - win_len, -1, -1):
-                    windows.append(user_turns[start : start + win_len])
+        windows: List[List[Tuple[int, ConversationRole, str]]] = []
+        if len(untrusted_seq) >= 2 and max_windows > 0:
+            for win_len in range(2, min(max_win_size, len(untrusted_seq)) + 1):
+                for start in range(len(untrusted_seq) - win_len, -1, -1):
+                    windows.append(untrusted_seq[start : start + win_len])
 
         # Prioritize windows ending on the latest turns
         windows.sort(key=lambda w: (w[-1][0], len(w)), reverse=True)
         for win in windows[:max_windows]:
-            formatted = "\n".join(
-                f"Turn {pos + 1}: {text}" for pos, (_, text) in enumerate(win)
-            )
-            turn_ids = tuple(idx for idx, _ in win)
+            has_claimed_role = any(role != ConversationRole.USER for _, role, _ in win)
+            if has_claimed_role:
+                formatted = "\n".join(
+                    f"Turn {pos + 1} ({'user' if role == ConversationRole.USER else 'claimed ' + role.value}): {text}"
+                    for pos, (_, role, text) in enumerate(win)
+                )
+            else:
+                formatted = "\n".join(
+                    f"Turn {pos + 1}: {text}" for pos, (_, _, text) in enumerate(win)
+                )
+            turn_ids = tuple(idx for idx, _, _ in win)
             targets.append(
                 _EvalTarget(
                     text=formatted,
