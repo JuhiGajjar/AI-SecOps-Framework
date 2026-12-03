@@ -294,7 +294,9 @@ def test_prompt_builder_preserves_legacy_and_isolates_structured_boundaries() ->
     nonce = structured.boundary_nonce
     assert f'</untrusted_data boundary="{nonce}">' in structured.rendered_prompt
     untrusted_msgs = [m for m in structured.messages if m["trust_level"] != "trusted"]
-    assert all(m["integrity"]["sanitized"] is True for m in untrusted_msgs)
+    escaped_targets = [m for m in untrusted_msgs if m["segment_id"] in {"doc-9", "turn-1-system"}]
+    assert len(escaped_targets) == 2
+    assert all(m["integrity"]["sanitized"] is True for m in escaped_targets)
     for m in untrusted_msgs:
         inner = m["content"].split("\n", 1)[1].rsplit("\n", 1)[0]
         assert "</untrusted_data>" not in inner

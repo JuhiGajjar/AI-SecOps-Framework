@@ -189,6 +189,21 @@ User Request:
                     )
                 else:
                     untrusted_segs.append(seg)
+            has_user_seg = any(s.source_type == SourceType.USER_INPUT for s in untrusted_segs)
+            if str(user_prompt).strip() and not has_user_seg:
+                sec_src = getattr(security_context, "source_type", SourceType.USER_INPUT) if security_context else SourceType.USER_INPUT
+                if sec_src == SourceType.SYSTEM_CONTEXT:
+                    sec_src = SourceType.USER_INPUT
+                untrusted_segs.insert(
+                    0,
+                    PromptSegment(
+                        content=str(user_prompt),
+                        source_type=SourceType.USER_INPUT,
+                        trust_level=TrustLevel.UNTRUSTED,
+                        segment_id="user-1",
+                        role=ConversationRole.USER,
+                    ),
+                )
         else:
             sec_src = getattr(security_context, "source_type", SourceType.USER_INPUT) if security_context else SourceType.USER_INPUT
             sec_trust = getattr(security_context, "trust_level", TrustLevel.UNTRUSTED) if security_context else TrustLevel.UNTRUSTED

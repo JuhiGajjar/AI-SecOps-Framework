@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import hashlib
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Protocol, Sequence
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -503,3 +503,39 @@ def __getattr__(name: str) -> Any:
         from security.prompt_segments import PromptSegment
         return PromptSegment
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+class TrustedHistoryProvider(Protocol):
+    """
+    Minimum application-side interface for retrieving verified conversation history
+    from server-controlled storage (never client metadata).
+    """
+
+    def get_trusted_history(
+        self,
+        *,
+        session_id: Optional[str] = None,
+        user_id: Optional[str] = None,
+        application_id: Optional[str] = None,
+    ) -> Sequence[ConversationTurn]:
+        ...
+
+
+def validate_trusted_history(
+    turns: Optional[Sequence[Any]],
+) -> List[ConversationTurn]:
+    """
+    Validates application-provided conversation turns fail-securely.
+    Rejects non-ConversationTurn payloads and turns failing integrity checks,
+    and preserves strict turn ordering and bounds.
+    """
+    if not turns:
+        return []
+    validated: List[ConversationTurn] = []
+    for idx, turn in enumerate(turns):
+        if not isinstance(turn, ConversationTurn):
+            raise ValueError(f"Trusted history item at index {idx} must be a ConversationTurn.")
+        if not turn.verify_integrity():
+            raise ValueError(f"Trusted history turn {turn.turn_index} failed integrity verification.")
+        validated.append(turn)
+    return _bound_conversation_history(validated)

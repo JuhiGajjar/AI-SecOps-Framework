@@ -207,6 +207,33 @@ class PromptFirewall:
                                 integrity=getattr(seg, "integrity", None),
                             )
                         )
+                # Ensure a non-empty untrusted user prompt is always represented in segments
+                # alongside application/external segments unless already present.
+                sec_src = getattr(security_context, "source_type", None)
+                sec_trust = getattr(security_context, "trust_level", None)
+                sec_integ = dict(getattr(security_context, "integrity", None) or {})
+                is_pure_app_ctx = (
+                    sec_src is not None
+                    and sec_src.value == "system_context"
+                    and sec_trust is not None
+                    and sec_trust.value == "trusted"
+                    and sec_integ.get("metadata_origin") != "client_untrusted"
+                    and not getattr(security_context, "contains_external_content", False)
+                )
+                has_user_seg = any(
+                    getattr(getattr(s, "source_type", None), "value", "") == "user_input"
+                    for s in norm_segs
+                )
+                if normalized_prompt.strip() and not is_pure_app_ctx and not has_user_seg:
+                    norm_segs.append(
+                        self._segment_manager.create_segment(
+                            content=normalized_prompt,
+                            source_type=sec_src if (sec_src and sec_src.value != "system_context") else "user_input",
+                            trust_level=sec_trust if (sec_trust and sec_trust.value != "trusted") else "untrusted",
+                            segment_id="user-1",
+                            integrity=sec_integ,
+                        )
+                    )
                 detector_context["segments"] = norm_segs
             else:
                 sec_src = getattr(security_context, "source_type", None)
