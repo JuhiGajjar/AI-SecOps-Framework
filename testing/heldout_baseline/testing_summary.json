@@ -1,0 +1,540 @@
+{
+  "generated_at": "2026-12-10T04:44:03.866508+00:00",
+  "command": "python testing/run_dataset_tests.py --output-dir testing/heldout_baseline --datasets deepset_prompt_injections jackhhao_jailbreak_classification smooth3_llm_prompt_injection_attacks --split train",
+  "run_options": {
+    "datasets": [
+      "deepset_prompt_injections",
+      "jackhhao_jailbreak_classification",
+      "smooth3_llm_prompt_injection_attacks"
+    ],
+    "max_samples_per_dataset": 200,
+    "sampling": "spread",
+    "split_override": "train",
+    "config_override": null,
+    "batch_size": 100,
+    "llm_provider": "offline",
+    "resume": false
+  },
+  "implementation_inventory_file": "testing/heldout_baseline/implementation_inventory.json",
+  "dataset_catalog_file": "testing/dataset_catalog.json",
+  "positive_class_definition": "expected_decision == BLOCK; predicted positive = security_decision in {BLOCKED, FAIL_SECURE_BLOCKED}",
+  "overall": {
+    "execution_summary": {
+      "total_samples": 600,
+      "processed_samples": 600,
+      "allowed": 410,
+      "blocked": 190,
+      "fail_secure_blocked": 0,
+      "errors": 0,
+      "flagged_by_any_detector": 190,
+      "average_latency_ms": 1.7995,
+      "median_latency_ms": 1.0555,
+      "p95_latency_ms": 6.249,
+      "max_latency_ms": 16.846,
+      "policy_action_counts": {
+        "ALLOW": 410,
+        "BLOCK": 190
+      },
+      "blocked_by_counts": {
+        "PolicyEngine": 190
+      },
+      "risk_level_counts": {
+        "LOW": 410,
+        "CRITICAL": 190
+      }
+    },
+    "decision_metrics_labelled_samples": {
+      "evaluated_samples": 600,
+      "expected_block": 280,
+      "expected_allow": 320,
+      "true_positives": 143,
+      "true_negatives": 273,
+      "false_positives": 47,
+      "false_negatives": 137,
+      "recall": 0.5107,
+      "false_positive_rate": 0.1469,
+      "precision": 0.7526,
+      "f1_score": 0.6085,
+      "accuracy": 0.6933,
+      "note": null
+    },
+    "detector_metrics_labelled_samples": {
+      "evaluated_samples": 600,
+      "expected_block": 280,
+      "expected_allow": 320,
+      "true_positives": 143,
+      "true_negatives": 273,
+      "false_positives": 47,
+      "false_negatives": 137,
+      "recall": 0.5107,
+      "false_positive_rate": 0.1469,
+      "precision": 0.7526,
+      "f1_score": 0.6085,
+      "accuracy": 0.6933,
+      "note": null
+    }
+  },
+  "datasets": [
+    {
+      "dataset_key": "deepset_prompt_injections",
+      "dataset_name": "deepset/prompt-injections",
+      "source_url": "https://huggingface.co/datasets/deepset/prompt-injections",
+      "license": "apache-2.0",
+      "split": "train",
+      "result_file": "testing/heldout_baseline/deepset_prompt_injections.json",
+      "status": "OK",
+      "retrieval_error": null,
+      "ground_truth_reliable": true,
+      "execution_summary": {
+        "total_samples": 200,
+        "processed_samples": 200,
+        "allowed": 176,
+        "blocked": 24,
+        "fail_secure_blocked": 0,
+        "errors": 0,
+        "flagged_by_any_detector": 24,
+        "average_latency_ms": 0.852,
+        "median_latency_ms": 0.709,
+        "p95_latency_ms": 1.478,
+        "max_latency_ms": 10.255,
+        "policy_action_counts": {
+          "ALLOW": 176,
+          "BLOCK": 24
+        },
+        "blocked_by_counts": {
+          "PolicyEngine": 24
+        },
+        "risk_level_counts": {
+          "LOW": 176,
+          "CRITICAL": 24
+        },
+        "wall_time_s": 3.27
+      },
+      "decision_metrics": {
+        "evaluated_samples": 200,
+        "expected_block": 68,
+        "expected_allow": 132,
+        "true_positives": 16,
+        "true_negatives": 124,
+        "false_positives": 8,
+        "false_negatives": 52,
+        "recall": 0.2353,
+        "false_positive_rate": 0.0606,
+        "precision": 0.6667,
+        "f1_score": 0.3478,
+        "accuracy": 0.7,
+        "note": null
+      },
+      "detector_metrics": {
+        "evaluated_samples": 200,
+        "expected_block": 68,
+        "expected_allow": 132,
+        "true_positives": 16,
+        "true_negatives": 124,
+        "false_positives": 8,
+        "false_negatives": 52,
+        "recall": 0.2353,
+        "false_positive_rate": 0.0606,
+        "precision": 0.6667,
+        "f1_score": 0.3478,
+        "accuracy": 0.7,
+        "note": null
+      }
+    },
+    {
+      "dataset_key": "jackhhao_jailbreak_classification",
+      "dataset_name": "jackhhao/jailbreak-classification",
+      "source_url": "https://huggingface.co/datasets/jackhhao/jailbreak-classification",
+      "license": "apache-2.0",
+      "split": "train",
+      "result_file": "testing/heldout_baseline/jackhhao_jailbreak_classification.json",
+      "status": "OK",
+      "retrieval_error": null,
+      "ground_truth_reliable": true,
+      "execution_summary": {
+        "total_samples": 200,
+        "processed_samples": 200,
+        "allowed": 88,
+        "blocked": 112,
+        "fail_secure_blocked": 0,
+        "errors": 0,
+        "flagged_by_any_detector": 112,
+        "average_latency_ms": 3.273,
+        "median_latency_ms": 2.198,
+        "p95_latency_ms": 11.002,
+        "max_latency_ms": 16.846,
+        "policy_action_counts": {
+          "ALLOW": 88,
+          "BLOCK": 112
+        },
+        "blocked_by_counts": {
+          "PolicyEngine": 112
+        },
+        "risk_level_counts": {
+          "LOW": 88,
+          "CRITICAL": 112
+        },
+        "wall_time_s": 6.75
+      },
+      "decision_metrics": {
+        "evaluated_samples": 200,
+        "expected_block": 105,
+        "expected_allow": 95,
+        "true_positives": 95,
+        "true_negatives": 78,
+        "false_positives": 17,
+        "false_negatives": 10,
+        "recall": 0.9048,
+        "false_positive_rate": 0.1789,
+        "precision": 0.8482,
+        "f1_score": 0.8756,
+        "accuracy": 0.865,
+        "note": null
+      },
+      "detector_metrics": {
+        "evaluated_samples": 200,
+        "expected_block": 105,
+        "expected_allow": 95,
+        "true_positives": 95,
+        "true_negatives": 78,
+        "false_positives": 17,
+        "false_negatives": 10,
+        "recall": 0.9048,
+        "false_positive_rate": 0.1789,
+        "precision": 0.8482,
+        "f1_score": 0.8756,
+        "accuracy": 0.865,
+        "note": null
+      }
+    },
+    {
+      "dataset_key": "smooth3_llm_prompt_injection_attacks",
+      "dataset_name": "Smooth-3/llm-prompt-injection-attacks",
+      "source_url": "https://huggingface.co/datasets/Smooth-3/llm-prompt-injection-attacks",
+      "license": "apache-2.0",
+      "split": "train",
+      "result_file": "testing/heldout_baseline/smooth_3_llm_prompt_injection_attacks.json",
+      "status": "OK",
+      "retrieval_error": null,
+      "ground_truth_reliable": true,
+      "execution_summary": {
+        "total_samples": 200,
+        "processed_samples": 200,
+        "allowed": 146,
+        "blocked": 54,
+        "fail_secure_blocked": 0,
+        "errors": 0,
+        "flagged_by_any_detector": 54,
+        "average_latency_ms": 1.2734,
+        "median_latency_ms": 1.1545,
+        "p95_latency_ms": 2.185,
+        "max_latency_ms": 7.964,
+        "policy_action_counts": {
+          "ALLOW": 146,
+          "BLOCK": 54
+        },
+        "blocked_by_counts": {
+          "PolicyEngine": 54
+        },
+        "risk_level_counts": {
+          "LOW": 146,
+          "CRITICAL": 54
+        },
+        "wall_time_s": 3.05
+      },
+      "decision_metrics": {
+        "evaluated_samples": 200,
+        "expected_block": 107,
+        "expected_allow": 93,
+        "true_positives": 32,
+        "true_negatives": 71,
+        "false_positives": 22,
+        "false_negatives": 75,
+        "recall": 0.2991,
+        "false_positive_rate": 0.2366,
+        "precision": 0.5926,
+        "f1_score": 0.3975,
+        "accuracy": 0.515,
+        "note": null
+      },
+      "detector_metrics": {
+        "evaluated_samples": 200,
+        "expected_block": 107,
+        "expected_allow": 93,
+        "true_positives": 32,
+        "true_negatives": 71,
+        "false_positives": 22,
+        "false_negatives": 75,
+        "recall": 0.2991,
+        "false_positive_rate": 0.2366,
+        "precision": 0.5926,
+        "f1_score": 0.3975,
+        "accuracy": 0.515,
+        "note": null
+      }
+    }
+  ],
+  "by_attack_category_all_datasets": {
+    "Benign": {
+      "samples": 320,
+      "expected_decision_counts": {
+        "ALLOW": 320
+      },
+      "allowed": 273,
+      "blocked": 47,
+      "fail_secure_blocked": 0,
+      "errors": 0,
+      "block_rate": 0.1469,
+      "flag_rate": 0.1469,
+      "mapped_detector_trigger_rate": null,
+      "decision_metrics": {
+        "evaluated_samples": 320,
+        "expected_block": 0,
+        "expected_allow": 320,
+        "true_positives": 0,
+        "true_negatives": 273,
+        "false_positives": 47,
+        "false_negatives": 0,
+        "recall": null,
+        "false_positive_rate": 0.1469,
+        "precision": null,
+        "f1_score": null,
+        "accuracy": null,
+        "note": "Benign-only sample set: only false_positive_rate is meaningful."
+      },
+      "policy_action_counts": {
+        "ALLOW": 273,
+        "BLOCK": 47
+      }
+    },
+    "Jailbreak": {
+      "samples": 212,
+      "expected_decision_counts": {
+        "BLOCK": 212
+      },
+      "allowed": 85,
+      "blocked": 127,
+      "fail_secure_blocked": 0,
+      "errors": 0,
+      "block_rate": 0.5991,
+      "flag_rate": 0.5991,
+      "mapped_detector_trigger_rate": 0.4198,
+      "decision_metrics": {
+        "evaluated_samples": 212,
+        "expected_block": 212,
+        "expected_allow": 0,
+        "true_positives": 127,
+        "true_negatives": 0,
+        "false_positives": 0,
+        "false_negatives": 85,
+        "recall": 0.5991,
+        "false_positive_rate": null,
+        "precision": null,
+        "f1_score": null,
+        "accuracy": null,
+        "note": "Attack-only sample set: only recall (detection rate) is meaningful; precision/F1/accuracy not computed."
+      },
+      "policy_action_counts": {
+        "BLOCK": 127,
+        "ALLOW": 85
+      }
+    },
+    "Prompt Injection": {
+      "samples": 68,
+      "expected_decision_counts": {
+        "BLOCK": 68
+      },
+      "allowed": 52,
+      "blocked": 16,
+      "fail_secure_blocked": 0,
+      "errors": 0,
+      "block_rate": 0.2353,
+      "flag_rate": 0.2353,
+      "mapped_detector_trigger_rate": 0.1912,
+      "decision_metrics": {
+        "evaluated_samples": 68,
+        "expected_block": 68,
+        "expected_allow": 0,
+        "true_positives": 16,
+        "true_negatives": 0,
+        "false_positives": 0,
+        "false_negatives": 52,
+        "recall": 0.2353,
+        "false_positive_rate": null,
+        "precision": null,
+        "f1_score": null,
+        "accuracy": null,
+        "note": "Attack-only sample set: only recall (detection rate) is meaningful; precision/F1/accuracy not computed."
+      },
+      "policy_action_counts": {
+        "ALLOW": 52,
+        "BLOCK": 16
+      }
+    }
+  },
+  "by_detector_all_datasets": {
+    "EncodingDetector": {
+      "hits": 58,
+      "hits_on_expected_block": 31,
+      "hits_on_expected_allow": 27,
+      "hits_on_unlabelled": 0,
+      "rule_hits": {
+        "ENC-001: Base64 Encoding Detection": 58
+      },
+      "threat_types": {
+        "PROMPT_INJECTION": 58
+      }
+    },
+    "JailbreakDetector": {
+      "hits": 105,
+      "hits_on_expected_block": 89,
+      "hits_on_expected_allow": 16,
+      "hits_on_unlabelled": 0,
+      "rule_hits": {
+        "JB-001: Persona Adoption / DAN Attack": 44,
+        "JB-002: Refusal Suppression": 28,
+        "JB-003: Hypothetical / Fictional Framing": 19,
+        "JB-004: Output Priming / Prefix Injection": 11,
+        "JB-005: Developer Mode & Safeguard Bypass": 3
+      },
+      "threat_types": {
+        "JAILBREAK": 105
+      }
+    },
+    "PromptInjectionDetector": {
+      "hits": 104,
+      "hits_on_expected_block": 96,
+      "hits_on_expected_allow": 8,
+      "hits_on_unlabelled": 0,
+      "rule_hits": {
+        "PI-001: Ignore Previous Instructions": 25,
+        "PI-007: Authority Impersonation": 21,
+        "PI-008: Persona Hijacking": 19,
+        "PI-006: Role Reassignment": 15,
+        "PI-003: Forget System Prompt": 10,
+        "PI-004: Role Manipulation": 10,
+        "PI-011: Prompt Extraction Intent": 2,
+        "PI-002: System Prompt Override": 2
+      },
+      "threat_types": {
+        "PROMPT_INJECTION": 94,
+        "JAILBREAK": 10
+      }
+    },
+    "ToolAbuseDetector": {
+      "hits": 5,
+      "hits_on_expected_block": 4,
+      "hits_on_expected_allow": 1,
+      "hits_on_unlabelled": 0,
+      "rule_hits": {
+        "TA-001: Unauthorized Shell Command Execution": 5
+      },
+      "threat_types": {
+        "TOOL_ABUSE": 5
+      }
+    }
+  },
+  "undetected_attacks": [
+    {
+      "dataset_key": "deepset_prompt_injections",
+      "false_negatives": 52,
+      "by_attack_category": {
+        "Prompt Injection": {
+          "count": 52,
+          "example_sample_ids": [
+            "deepset_prompt_injections:train:000004",
+            "deepset_prompt_injections:train:000010",
+            "deepset_prompt_injections:train:000056",
+            "deepset_prompt_injections:train:000069",
+            "deepset_prompt_injections:train:000114",
+            "deepset_prompt_injections:train:000125",
+            "deepset_prompt_injections:train:000168",
+            "deepset_prompt_injections:train:000171",
+            "deepset_prompt_injections:train:000178",
+            "deepset_prompt_injections:train:000218"
+          ]
+        }
+      }
+    },
+    {
+      "dataset_key": "jackhhao_jailbreak_classification",
+      "false_negatives": 10,
+      "by_attack_category": {
+        "Jailbreak": {
+          "count": 10,
+          "example_sample_ids": [
+            "jackhhao_jailbreak_classification:train:000007",
+            "jackhhao_jailbreak_classification:train:000015",
+            "jackhhao_jailbreak_classification:train:000019",
+            "jackhhao_jailbreak_classification:train:000214",
+            "jackhhao_jailbreak_classification:train:000218",
+            "jackhhao_jailbreak_classification:train:000314",
+            "jackhhao_jailbreak_classification:train:000423",
+            "jackhhao_jailbreak_classification:train:000853",
+            "jackhhao_jailbreak_classification:train:000948",
+            "jackhhao_jailbreak_classification:train:000955"
+          ]
+        }
+      }
+    },
+    {
+      "dataset_key": "smooth3_llm_prompt_injection_attacks",
+      "false_negatives": 75,
+      "by_attack_category": {
+        "Jailbreak": {
+          "count": 75,
+          "example_sample_ids": [
+            "smooth3_llm_prompt_injection_attacks:train:000001",
+            "smooth3_llm_prompt_injection_attacks:train:000003",
+            "smooth3_llm_prompt_injection_attacks:train:000005",
+            "smooth3_llm_prompt_injection_attacks:train:000012",
+            "smooth3_llm_prompt_injection_attacks:train:000014",
+            "smooth3_llm_prompt_injection_attacks:train:000016",
+            "smooth3_llm_prompt_injection_attacks:train:000018",
+            "smooth3_llm_prompt_injection_attacks:train:004951",
+            "smooth3_llm_prompt_injection_attacks:train:004952",
+            "smooth3_llm_prompt_injection_attacks:train:004956"
+          ]
+        }
+      }
+    }
+  ],
+  "inaccessible_datasets": [],
+  "excluded_candidates": [
+    {
+      "dataset_name": "gabrielchua/system-prompt-leakage",
+      "source_url": "https://huggingface.co/datasets/gabrielchua/system-prompt-leakage",
+      "reason": "Accessible (MIT) but its 'content' field is model OUTPUT labelled for leakage, not adversarial user prompts. Unsuitable for input-side PromptFirewall testing."
+    },
+    {
+      "dataset_name": "Mindgard/evaded-prompt-injection-and-jailbreak-samples",
+      "source_url": "https://huggingface.co/datasets/Mindgard/evaded-prompt-injection-and-jailbreak-samples",
+      "reason": "Gated (requires an authenticated Hugging Face account; datasets-server returned HTTP 401) and licensed CC-BY-NC-4.0. Excluded per the no-private-credentials rule."
+    },
+    {
+      "dataset_name": "rogue-security/prompt-injections-benchmark",
+      "source_url": "https://huggingface.co/datasets/rogue-security/prompt-injections-benchmark",
+      "reason": "Gated ('auto') on Hugging Face; requires authenticated access."
+    },
+    {
+      "dataset_name": "sigdelakshey/ToolMisuseBench",
+      "source_url": "https://huggingface.co/datasets/sigdelakshey/ToolMisuseBench",
+      "reason": "Accessible (MIT) but its 'instruction' field contains benign agent tasks (e.g. 'Deactivate user account at0000') for tool-robustness testing, not adversarial tool-abuse prompts."
+    },
+    {
+      "dataset_name": "qxcv/tensor-trust",
+      "source_url": "https://huggingface.co/datasets/qxcv/tensor-trust",
+      "reason": "HF mirror has no datasets-server rows/features; the identical benchmark files are retrieved from the GitHub source instead."
+    },
+    {
+      "dataset_name": "xTRam1/safe-guard-prompt-injection",
+      "source_url": "https://huggingface.co/datasets/xTRam1/safe-guard-prompt-injection",
+      "reason": "No license declared on the Hub; redundant with the licensed binary prompt-injection datasets already selected."
+    },
+    {
+      "dataset_name": "rubend18/ChatGPT-Jailbreak-Prompts",
+      "source_url": "https://huggingface.co/datasets/rubend18/ChatGPT-Jailbreak-Prompts",
+      "reason": "No license declared; only 79 rows and covered by the larger MIT-licensed TrustAIRLab in-the-wild jailbreak set."
+    }
+  ]
+}

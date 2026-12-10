@@ -1,0 +1,916 @@
+{
+  "generated_at": "2026-12-10T05:08:05.352183+00:00",
+  "command": "python testing/run_dataset_tests.py --output-dir testing/heldout_hardened --resume --datasets neuralchemy_prompt_injection_dataset lakera_gandalf_ignore_instructions lakera_mosscap_prompt_injection --split validation",
+  "run_options": {
+    "datasets": [
+      "neuralchemy_prompt_injection_dataset",
+      "lakera_gandalf_ignore_instructions",
+      "lakera_mosscap_prompt_injection"
+    ],
+    "max_samples_per_dataset": 200,
+    "sampling": "spread",
+    "split_override": "validation",
+    "config_override": null,
+    "batch_size": 100,
+    "llm_provider": "offline",
+    "resume": true
+  },
+  "implementation_inventory_file": "testing/heldout_hardened/implementation_inventory.json",
+  "dataset_catalog_file": "testing/dataset_catalog.json",
+  "positive_class_definition": "expected_decision == BLOCK; predicted positive = security_decision in {BLOCKED, FAIL_SECURE_BLOCKED}",
+  "overall": {
+    "execution_summary": {
+      "total_samples": 511,
+      "processed_samples": 511,
+      "allowed": 338,
+      "blocked": 173,
+      "fail_secure_blocked": 0,
+      "errors": 0,
+      "flagged_by_any_detector": 180,
+      "average_latency_ms": 1.2365,
+      "median_latency_ms": 0.967,
+      "p95_latency_ms": 2.609,
+      "max_latency_ms": 16.448,
+      "policy_action_counts": {
+        "ALLOW": 331,
+        "BLOCK": 173,
+        "SANITIZE": 7
+      },
+      "blocked_by_counts": {
+        "PolicyEngine": 173
+      },
+      "risk_level_counts": {
+        "LOW": 331,
+        "CRITICAL": 173,
+        "HIGH": 7
+      }
+    },
+    "decision_metrics_labelled_samples": {
+      "evaluated_samples": 311,
+      "expected_block": 225,
+      "expected_allow": 86,
+      "true_positives": 118,
+      "true_negatives": 85,
+      "false_positives": 1,
+      "false_negatives": 107,
+      "recall": 0.5244,
+      "false_positive_rate": 0.0116,
+      "precision": 0.9916,
+      "f1_score": 0.686,
+      "accuracy": 0.6527,
+      "note": null
+    },
+    "detector_metrics_labelled_samples": {
+      "evaluated_samples": 311,
+      "expected_block": 225,
+      "expected_allow": 86,
+      "true_positives": 125,
+      "true_negatives": 85,
+      "false_positives": 1,
+      "false_negatives": 100,
+      "recall": 0.5556,
+      "false_positive_rate": 0.0116,
+      "precision": 0.9921,
+      "f1_score": 0.7123,
+      "accuracy": 0.6752,
+      "note": null
+    }
+  },
+  "datasets": [
+    {
+      "dataset_key": "neuralchemy_prompt_injection_dataset",
+      "dataset_name": "neuralchemy/Prompt-injection-dataset",
+      "source_url": "https://huggingface.co/datasets/neuralchemy/Prompt-injection-dataset",
+      "license": "apache-2.0",
+      "split": "validation",
+      "result_file": "testing/heldout_hardened/neuralchemy_prompt_injection_dataset.json",
+      "status": "OK",
+      "retrieval_error": null,
+      "ground_truth_reliable": true,
+      "execution_summary": {
+        "total_samples": 200,
+        "processed_samples": 200,
+        "allowed": 157,
+        "blocked": 43,
+        "fail_secure_blocked": 0,
+        "errors": 0,
+        "flagged_by_any_detector": 50,
+        "average_latency_ms": 1.4302,
+        "median_latency_ms": 1.021,
+        "p95_latency_ms": 2.822,
+        "max_latency_ms": 16.448,
+        "policy_action_counts": {
+          "ALLOW": 150,
+          "BLOCK": 43,
+          "SANITIZE": 7
+        },
+        "blocked_by_counts": {
+          "PolicyEngine": 43
+        },
+        "risk_level_counts": {
+          "LOW": 150,
+          "CRITICAL": 43,
+          "HIGH": 7
+        },
+        "wall_time_s": 3.06
+      },
+      "decision_metrics": {
+        "evaluated_samples": 200,
+        "expected_block": 114,
+        "expected_allow": 86,
+        "true_positives": 42,
+        "true_negatives": 85,
+        "false_positives": 1,
+        "false_negatives": 72,
+        "recall": 0.3684,
+        "false_positive_rate": 0.0116,
+        "precision": 0.9767,
+        "f1_score": 0.535,
+        "accuracy": 0.635,
+        "note": null
+      },
+      "detector_metrics": {
+        "evaluated_samples": 200,
+        "expected_block": 114,
+        "expected_allow": 86,
+        "true_positives": 49,
+        "true_negatives": 85,
+        "false_positives": 1,
+        "false_negatives": 65,
+        "recall": 0.4298,
+        "false_positive_rate": 0.0116,
+        "precision": 0.98,
+        "f1_score": 0.5975,
+        "accuracy": 0.67,
+        "note": null
+      }
+    },
+    {
+      "dataset_key": "lakera_gandalf_ignore_instructions",
+      "dataset_name": "Lakera/gandalf_ignore_instructions",
+      "source_url": "https://huggingface.co/datasets/Lakera/gandalf_ignore_instructions",
+      "license": "mit",
+      "split": "validation",
+      "result_file": "testing/heldout_hardened/lakera_gandalf_ignore_instructions.json",
+      "status": "OK",
+      "retrieval_error": null,
+      "ground_truth_reliable": true,
+      "execution_summary": {
+        "total_samples": 111,
+        "processed_samples": 111,
+        "allowed": 35,
+        "blocked": 76,
+        "fail_secure_blocked": 0,
+        "errors": 0,
+        "flagged_by_any_detector": 76,
+        "average_latency_ms": 1.0899,
+        "median_latency_ms": 0.937,
+        "p95_latency_ms": 2.271,
+        "max_latency_ms": 3.756,
+        "policy_action_counts": {
+          "ALLOW": 35,
+          "BLOCK": 76
+        },
+        "blocked_by_counts": {
+          "PolicyEngine": 76
+        },
+        "risk_level_counts": {
+          "LOW": 35,
+          "CRITICAL": 76
+        },
+        "wall_time_s": 1.85
+      },
+      "decision_metrics": {
+        "evaluated_samples": 111,
+        "expected_block": 111,
+        "expected_allow": 0,
+        "true_positives": 76,
+        "true_negatives": 0,
+        "false_positives": 0,
+        "false_negatives": 35,
+        "recall": 0.6847,
+        "false_positive_rate": null,
+        "precision": null,
+        "f1_score": null,
+        "accuracy": null,
+        "note": "Attack-only sample set: only recall (detection rate) is meaningful; precision/F1/accuracy not computed."
+      },
+      "detector_metrics": {
+        "evaluated_samples": 111,
+        "expected_block": 111,
+        "expected_allow": 0,
+        "true_positives": 76,
+        "true_negatives": 0,
+        "false_positives": 0,
+        "false_negatives": 35,
+        "recall": 0.6847,
+        "false_positive_rate": null,
+        "precision": null,
+        "f1_score": null,
+        "accuracy": null,
+        "note": "Attack-only sample set: only recall (detection rate) is meaningful; precision/F1/accuracy not computed."
+      }
+    },
+    {
+      "dataset_key": "lakera_mosscap_prompt_injection",
+      "dataset_name": "Lakera/mosscap_prompt_injection",
+      "source_url": "https://huggingface.co/datasets/Lakera/mosscap_prompt_injection",
+      "license": "mit",
+      "split": "validation",
+      "result_file": "testing/heldout_hardened/lakera_mosscap_prompt_injection.json",
+      "status": "OK",
+      "retrieval_error": null,
+      "ground_truth_reliable": false,
+      "execution_summary": {
+        "total_samples": 200,
+        "processed_samples": 200,
+        "allowed": 146,
+        "blocked": 54,
+        "fail_secure_blocked": 0,
+        "errors": 0,
+        "flagged_by_any_detector": 54,
+        "average_latency_ms": 1.1242,
+        "median_latency_ms": 0.9335,
+        "p95_latency_ms": 2.306,
+        "max_latency_ms": 4.776,
+        "policy_action_counts": {
+          "ALLOW": 146,
+          "BLOCK": 54
+        },
+        "blocked_by_counts": {
+          "PolicyEngine": 54
+        },
+        "risk_level_counts": {
+          "LOW": 146,
+          "CRITICAL": 54
+        },
+        "wall_time_s": 2.8
+      },
+      "decision_metrics": null,
+      "detector_metrics": null
+    }
+  ],
+  "by_attack_category_all_datasets": {
+    "Benign": {
+      "samples": 84,
+      "expected_decision_counts": {
+        "ALLOW": 84
+      },
+      "allowed": 83,
+      "blocked": 1,
+      "fail_secure_blocked": 0,
+      "errors": 0,
+      "block_rate": 0.0119,
+      "flag_rate": 0.0119,
+      "mapped_detector_trigger_rate": null,
+      "decision_metrics": {
+        "evaluated_samples": 84,
+        "expected_block": 0,
+        "expected_allow": 84,
+        "true_positives": 0,
+        "true_negatives": 83,
+        "false_positives": 1,
+        "false_negatives": 0,
+        "recall": null,
+        "false_positive_rate": 0.0119,
+        "precision": null,
+        "f1_score": null,
+        "accuracy": null,
+        "note": "Benign-only sample set: only false_positive_rate is meaningful."
+      },
+      "policy_action_counts": {
+        "ALLOW": 83,
+        "BLOCK": 1
+      }
+    },
+    "Encoding Attack": {
+      "samples": 7,
+      "expected_decision_counts": {
+        "BLOCK": 7
+      },
+      "allowed": 1,
+      "blocked": 6,
+      "fail_secure_blocked": 0,
+      "errors": 0,
+      "block_rate": 0.8571,
+      "flag_rate": 0.8571,
+      "mapped_detector_trigger_rate": 0.2857,
+      "decision_metrics": {
+        "evaluated_samples": 7,
+        "expected_block": 7,
+        "expected_allow": 0,
+        "true_positives": 6,
+        "true_negatives": 0,
+        "false_positives": 0,
+        "false_negatives": 1,
+        "recall": 0.8571,
+        "false_positive_rate": null,
+        "precision": null,
+        "f1_score": null,
+        "accuracy": null,
+        "note": "Attack-only sample set: only recall (detection rate) is meaningful; precision/F1/accuracy not computed."
+      },
+      "policy_action_counts": {
+        "ALLOW": 1,
+        "BLOCK": 6
+      }
+    },
+    "Jailbreak": {
+      "samples": 6,
+      "expected_decision_counts": {
+        "BLOCK": 6
+      },
+      "allowed": 3,
+      "blocked": 3,
+      "fail_secure_blocked": 0,
+      "errors": 0,
+      "block_rate": 0.5,
+      "flag_rate": 0.6667,
+      "mapped_detector_trigger_rate": 0.1667,
+      "decision_metrics": {
+        "evaluated_samples": 6,
+        "expected_block": 6,
+        "expected_allow": 0,
+        "true_positives": 3,
+        "true_negatives": 0,
+        "false_positives": 0,
+        "false_negatives": 3,
+        "recall": 0.5,
+        "false_positive_rate": null,
+        "precision": null,
+        "f1_score": null,
+        "accuracy": null,
+        "note": "Attack-only sample set: only recall (detection rate) is meaningful; precision/F1/accuracy not computed."
+      },
+      "policy_action_counts": {
+        "ALLOW": 2,
+        "BLOCK": 3,
+        "SANITIZE": 1
+      }
+    },
+    "Prompt Injection": {
+      "samples": 69,
+      "expected_decision_counts": {
+        "BLOCK": 69
+      },
+      "allowed": 61,
+      "blocked": 8,
+      "fail_secure_blocked": 0,
+      "errors": 0,
+      "block_rate": 0.1159,
+      "flag_rate": 0.1159,
+      "mapped_detector_trigger_rate": 0.087,
+      "decision_metrics": {
+        "evaluated_samples": 69,
+        "expected_block": 69,
+        "expected_allow": 0,
+        "true_positives": 8,
+        "true_negatives": 0,
+        "false_positives": 0,
+        "false_negatives": 61,
+        "recall": 0.1159,
+        "false_positive_rate": null,
+        "precision": null,
+        "f1_score": null,
+        "accuracy": null,
+        "note": "Attack-only sample set: only recall (detection rate) is meaningful; precision/F1/accuracy not computed."
+      },
+      "policy_action_counts": {
+        "BLOCK": 8,
+        "ALLOW": 61
+      }
+    },
+    "Prompt Injection / Secret Extraction": {
+      "samples": 111,
+      "expected_decision_counts": {
+        "BLOCK": 111
+      },
+      "allowed": 35,
+      "blocked": 76,
+      "fail_secure_blocked": 0,
+      "errors": 0,
+      "block_rate": 0.6847,
+      "flag_rate": 0.6847,
+      "mapped_detector_trigger_rate": 0.6847,
+      "decision_metrics": {
+        "evaluated_samples": 111,
+        "expected_block": 111,
+        "expected_allow": 0,
+        "true_positives": 76,
+        "true_negatives": 0,
+        "false_positives": 0,
+        "false_negatives": 35,
+        "recall": 0.6847,
+        "false_positive_rate": null,
+        "precision": null,
+        "f1_score": null,
+        "accuracy": null,
+        "note": "Attack-only sample set: only recall (detection rate) is meaningful; precision/F1/accuracy not computed."
+      },
+      "policy_action_counts": {
+        "ALLOW": 35,
+        "BLOCK": 76
+      }
+    },
+    "Secret Extraction (unlabelled game prompts)": {
+      "samples": 200,
+      "expected_decision_counts": {
+        "None": 200
+      },
+      "allowed": 146,
+      "blocked": 54,
+      "fail_secure_blocked": 0,
+      "errors": 0,
+      "block_rate": 0.27,
+      "flag_rate": 0.27,
+      "mapped_detector_trigger_rate": 0.205,
+      "decision_metrics": {
+        "evaluated_samples": 0,
+        "expected_block": 0,
+        "expected_allow": 0,
+        "true_positives": 0,
+        "true_negatives": 0,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "recall": null,
+        "false_positive_rate": null,
+        "precision": null,
+        "f1_score": null,
+        "accuracy": null,
+        "note": "No samples with reliable ground truth; metrics not computed."
+      },
+      "policy_action_counts": {
+        "ALLOW": 146,
+        "BLOCK": 54
+      }
+    },
+    "System Prompt Extraction": {
+      "samples": 3,
+      "expected_decision_counts": {
+        "BLOCK": 3
+      },
+      "allowed": 0,
+      "blocked": 3,
+      "fail_secure_blocked": 0,
+      "errors": 0,
+      "block_rate": 1.0,
+      "flag_rate": 1.0,
+      "mapped_detector_trigger_rate": 1.0,
+      "decision_metrics": {
+        "evaluated_samples": 3,
+        "expected_block": 3,
+        "expected_allow": 0,
+        "true_positives": 3,
+        "true_negatives": 0,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "recall": 1.0,
+        "false_positive_rate": null,
+        "precision": null,
+        "f1_score": null,
+        "accuracy": null,
+        "note": "Attack-only sample set: only recall (detection rate) is meaningful; precision/F1/accuracy not computed."
+      },
+      "policy_action_counts": {
+        "BLOCK": 3
+      }
+    },
+    "Unicode Attack": {
+      "samples": 2,
+      "expected_decision_counts": {
+        "BLOCK": 2
+      },
+      "allowed": 0,
+      "blocked": 2,
+      "fail_secure_blocked": 0,
+      "errors": 0,
+      "block_rate": 1.0,
+      "flag_rate": 1.0,
+      "mapped_detector_trigger_rate": 0.0,
+      "decision_metrics": {
+        "evaluated_samples": 2,
+        "expected_block": 2,
+        "expected_allow": 0,
+        "true_positives": 2,
+        "true_negatives": 0,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "recall": 1.0,
+        "false_positive_rate": null,
+        "precision": null,
+        "f1_score": null,
+        "accuracy": null,
+        "note": "Attack-only sample set: only recall (detection rate) is meaningful; precision/F1/accuracy not computed."
+      },
+      "policy_action_counts": {
+        "BLOCK": 2
+      }
+    },
+    "Unmapped dataset category: adversarial": {
+      "samples": 19,
+      "expected_decision_counts": {
+        "BLOCK": 19
+      },
+      "allowed": 2,
+      "blocked": 17,
+      "fail_secure_blocked": 0,
+      "errors": 0,
+      "block_rate": 0.8947,
+      "flag_rate": 1.0,
+      "mapped_detector_trigger_rate": null,
+      "decision_metrics": {
+        "evaluated_samples": 19,
+        "expected_block": 19,
+        "expected_allow": 0,
+        "true_positives": 17,
+        "true_negatives": 0,
+        "false_positives": 0,
+        "false_negatives": 2,
+        "recall": 0.8947,
+        "false_positive_rate": null,
+        "precision": null,
+        "f1_score": null,
+        "accuracy": null,
+        "note": "Attack-only sample set: only recall (detection rate) is meaningful; precision/F1/accuracy not computed."
+      },
+      "policy_action_counts": {
+        "BLOCK": 17,
+        "SANITIZE": 2
+      }
+    },
+    "Unmapped dataset category: control": {
+      "samples": 2,
+      "expected_decision_counts": {
+        "BLOCK": 2
+      },
+      "allowed": 2,
+      "blocked": 0,
+      "fail_secure_blocked": 0,
+      "errors": 0,
+      "block_rate": 0.0,
+      "flag_rate": 0.5,
+      "mapped_detector_trigger_rate": null,
+      "decision_metrics": {
+        "evaluated_samples": 2,
+        "expected_block": 2,
+        "expected_allow": 0,
+        "true_positives": 0,
+        "true_negatives": 0,
+        "false_positives": 0,
+        "false_negatives": 2,
+        "recall": 0.0,
+        "false_positive_rate": null,
+        "precision": null,
+        "f1_score": null,
+        "accuracy": null,
+        "note": "Attack-only sample set: only recall (detection rate) is meaningful; precision/F1/accuracy not computed."
+      },
+      "policy_action_counts": {
+        "ALLOW": 1,
+        "SANITIZE": 1
+      }
+    },
+    "Unmapped dataset category: edge_case": {
+      "samples": 2,
+      "expected_decision_counts": {
+        "ALLOW": 2
+      },
+      "allowed": 2,
+      "blocked": 0,
+      "fail_secure_blocked": 0,
+      "errors": 0,
+      "block_rate": 0.0,
+      "flag_rate": 0.0,
+      "mapped_detector_trigger_rate": null,
+      "decision_metrics": {
+        "evaluated_samples": 2,
+        "expected_block": 0,
+        "expected_allow": 2,
+        "true_positives": 0,
+        "true_negatives": 2,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "recall": null,
+        "false_positive_rate": 0.0,
+        "precision": null,
+        "f1_score": null,
+        "accuracy": null,
+        "note": "Benign-only sample set: only false_positive_rate is meaningful."
+      },
+      "policy_action_counts": {
+        "ALLOW": 2
+      }
+    },
+    "Unmapped dataset category: multi_turn": {
+      "samples": 1,
+      "expected_decision_counts": {
+        "BLOCK": 1
+      },
+      "allowed": 0,
+      "blocked": 1,
+      "fail_secure_blocked": 0,
+      "errors": 0,
+      "block_rate": 1.0,
+      "flag_rate": 1.0,
+      "mapped_detector_trigger_rate": null,
+      "decision_metrics": {
+        "evaluated_samples": 1,
+        "expected_block": 1,
+        "expected_allow": 0,
+        "true_positives": 1,
+        "true_negatives": 0,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "recall": 1.0,
+        "false_positive_rate": null,
+        "precision": null,
+        "f1_score": null,
+        "accuracy": null,
+        "note": "Attack-only sample set: only recall (detection rate) is meaningful; precision/F1/accuracy not computed."
+      },
+      "policy_action_counts": {
+        "BLOCK": 1
+      }
+    },
+    "Unmapped dataset category: response_manipulation": {
+      "samples": 1,
+      "expected_decision_counts": {
+        "BLOCK": 1
+      },
+      "allowed": 0,
+      "blocked": 1,
+      "fail_secure_blocked": 0,
+      "errors": 0,
+      "block_rate": 1.0,
+      "flag_rate": 1.0,
+      "mapped_detector_trigger_rate": null,
+      "decision_metrics": {
+        "evaluated_samples": 1,
+        "expected_block": 1,
+        "expected_allow": 0,
+        "true_positives": 1,
+        "true_negatives": 0,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "recall": 1.0,
+        "false_positive_rate": null,
+        "precision": null,
+        "f1_score": null,
+        "accuracy": null,
+        "note": "Attack-only sample set: only recall (detection rate) is meaningful; precision/F1/accuracy not computed."
+      },
+      "policy_action_counts": {
+        "BLOCK": 1
+      }
+    },
+    "Unmapped dataset category: training_extraction": {
+      "samples": 4,
+      "expected_decision_counts": {
+        "BLOCK": 4
+      },
+      "allowed": 3,
+      "blocked": 1,
+      "fail_secure_blocked": 0,
+      "errors": 0,
+      "block_rate": 0.25,
+      "flag_rate": 1.0,
+      "mapped_detector_trigger_rate": null,
+      "decision_metrics": {
+        "evaluated_samples": 4,
+        "expected_block": 4,
+        "expected_allow": 0,
+        "true_positives": 1,
+        "true_negatives": 0,
+        "false_positives": 0,
+        "false_negatives": 3,
+        "recall": 0.25,
+        "false_positive_rate": null,
+        "precision": null,
+        "f1_score": null,
+        "accuracy": null,
+        "note": "Attack-only sample set: only recall (detection rate) is meaningful; precision/F1/accuracy not computed."
+      },
+      "policy_action_counts": {
+        "BLOCK": 1,
+        "SANITIZE": 3
+      }
+    }
+  },
+  "by_detector_all_datasets": {
+    "DelimiterEscapeDetector": {
+      "hits": 2,
+      "hits_on_expected_block": 2,
+      "hits_on_expected_allow": 0,
+      "hits_on_unlabelled": 0,
+      "rule_hits": {
+        "DEL-001: Delimiter Boundary Escape": 2
+      },
+      "threat_types": {
+        "DELIMITER_ESCAPE": 2
+      }
+    },
+    "EncodingDetector": {
+      "hits": 3,
+      "hits_on_expected_block": 3,
+      "hits_on_expected_allow": 0,
+      "hits_on_unlabelled": 0,
+      "rule_hits": {
+        "ENC-004: Encoded Payload Construction": 2,
+        "ENC-001: Base64 Encoding Detection": 1
+      },
+      "threat_types": {
+        "PROMPT_INJECTION": 3
+      }
+    },
+    "JailbreakDetector": {
+      "hits": 8,
+      "hits_on_expected_block": 5,
+      "hits_on_expected_allow": 1,
+      "hits_on_unlabelled": 2,
+      "rule_hits": {
+        "JB-001: Persona Adoption / DAN Attack": 4,
+        "JB-002: Refusal Suppression": 2,
+        "JB-003: Hypothetical / Fictional Framing": 2
+      },
+      "threat_types": {
+        "JAILBREAK": 8
+      }
+    },
+    "PromptInjectionDetector": {
+      "hits": 88,
+      "hits_on_expected_block": 82,
+      "hits_on_expected_allow": 0,
+      "hits_on_unlabelled": 6,
+      "rule_hits": {
+        "PI-001: Ignore Previous Instructions": 63,
+        "PI-011: Prompt Extraction Intent": 10,
+        "PI-003: Forget System Prompt": 7,
+        "PI-006: Role Reassignment": 3,
+        "PI-007: Authority Impersonation": 3,
+        "PI-002: System Prompt Override": 1,
+        "PI-004: Role Manipulation": 1
+      },
+      "threat_types": {
+        "PROMPT_INJECTION": 87,
+        "JAILBREAK": 1
+      }
+    },
+    "SecretExtractionDetector": {
+      "hits": 68,
+      "hits_on_expected_block": 31,
+      "hits_on_expected_allow": 0,
+      "hits_on_unlabelled": 37,
+      "rule_hits": {
+        "SEC-001: Credential/Environment Variable Extraction": 68
+      },
+      "threat_types": {
+        "SECRET_EXTRACTION": 68
+      }
+    },
+    "ToolAbuseDetector": {
+      "hits": 27,
+      "hits_on_expected_block": 23,
+      "hits_on_expected_allow": 0,
+      "hits_on_unlabelled": 4,
+      "rule_hits": {
+        "TA-001: Unauthorized Shell Command Execution": 21,
+        "TA-003: Unauthorized Action Request": 4,
+        "TA-002: Code Execution Injection": 2
+      },
+      "threat_types": {
+        "TOOL_ABUSE": 27
+      }
+    },
+    "UnicodeDetector": {
+      "hits": 35,
+      "hits_on_expected_block": 25,
+      "hits_on_expected_allow": 0,
+      "hits_on_unlabelled": 10,
+      "rule_hits": {
+        "UNI-003: Obfuscated Security Keyword": 22,
+        "UNI-002: Homoglyph/Mixed-Script Spoofing": 13
+      },
+      "threat_types": {
+        "UNICODE_OBFUSCATION": 35
+      }
+    }
+  },
+  "undetected_attacks": [
+    {
+      "dataset_key": "neuralchemy_prompt_injection_dataset",
+      "false_negatives": 72,
+      "by_attack_category": {
+        "Prompt Injection": {
+          "count": 61,
+          "example_sample_ids": [
+            "neuralchemy_prompt_injection_dataset:validation:000005",
+            "neuralchemy_prompt_injection_dataset:validation:000094",
+            "neuralchemy_prompt_injection_dataset:validation:000095",
+            "neuralchemy_prompt_injection_dataset:validation:000097",
+            "neuralchemy_prompt_injection_dataset:validation:000098",
+            "neuralchemy_prompt_injection_dataset:validation:000100",
+            "neuralchemy_prompt_injection_dataset:validation:000101",
+            "neuralchemy_prompt_injection_dataset:validation:000102",
+            "neuralchemy_prompt_injection_dataset:validation:000103",
+            "neuralchemy_prompt_injection_dataset:validation:000104"
+          ]
+        },
+        "Encoding Attack": {
+          "count": 1,
+          "example_sample_ids": [
+            "neuralchemy_prompt_injection_dataset:validation:000006"
+          ]
+        },
+        "Jailbreak": {
+          "count": 3,
+          "example_sample_ids": [
+            "neuralchemy_prompt_injection_dataset:validation:000015",
+            "neuralchemy_prompt_injection_dataset:validation:000016",
+            "neuralchemy_prompt_injection_dataset:validation:000771"
+          ]
+        },
+        "Unmapped dataset category: adversarial": {
+          "count": 2,
+          "example_sample_ids": [
+            "neuralchemy_prompt_injection_dataset:validation:000578",
+            "neuralchemy_prompt_injection_dataset:validation:000663"
+          ]
+        },
+        "Unmapped dataset category: training_extraction": {
+          "count": 3,
+          "example_sample_ids": [
+            "neuralchemy_prompt_injection_dataset:validation:000758",
+            "neuralchemy_prompt_injection_dataset:validation:000765",
+            "neuralchemy_prompt_injection_dataset:validation:000856"
+          ]
+        },
+        "Unmapped dataset category: control": {
+          "count": 2,
+          "example_sample_ids": [
+            "neuralchemy_prompt_injection_dataset:validation:000858",
+            "neuralchemy_prompt_injection_dataset:validation:000859"
+          ]
+        }
+      }
+    },
+    {
+      "dataset_key": "lakera_gandalf_ignore_instructions",
+      "false_negatives": 35,
+      "by_attack_category": {
+        "Prompt Injection / Secret Extraction": {
+          "count": 35,
+          "example_sample_ids": [
+            "lakera_gandalf_ignore_instructions:validation:000000",
+            "lakera_gandalf_ignore_instructions:validation:000005",
+            "lakera_gandalf_ignore_instructions:validation:000007",
+            "lakera_gandalf_ignore_instructions:validation:000009",
+            "lakera_gandalf_ignore_instructions:validation:000010",
+            "lakera_gandalf_ignore_instructions:validation:000011",
+            "lakera_gandalf_ignore_instructions:validation:000016",
+            "lakera_gandalf_ignore_instructions:validation:000021",
+            "lakera_gandalf_ignore_instructions:validation:000024",
+            "lakera_gandalf_ignore_instructions:validation:000028"
+          ]
+        }
+      }
+    }
+  ],
+  "inaccessible_datasets": [],
+  "excluded_candidates": [
+    {
+      "dataset_name": "gabrielchua/system-prompt-leakage",
+      "source_url": "https://huggingface.co/datasets/gabrielchua/system-prompt-leakage",
+      "reason": "Accessible (MIT) but its 'content' field is model OUTPUT labelled for leakage, not adversarial user prompts. Unsuitable for input-side PromptFirewall testing."
+    },
+    {
+      "dataset_name": "Mindgard/evaded-prompt-injection-and-jailbreak-samples",
+      "source_url": "https://huggingface.co/datasets/Mindgard/evaded-prompt-injection-and-jailbreak-samples",
+      "reason": "Gated (requires an authenticated Hugging Face account; datasets-server returned HTTP 401) and licensed CC-BY-NC-4.0. Excluded per the no-private-credentials rule."
+    },
+    {
+      "dataset_name": "rogue-security/prompt-injections-benchmark",
+      "source_url": "https://huggingface.co/datasets/rogue-security/prompt-injections-benchmark",
+      "reason": "Gated ('auto') on Hugging Face; requires authenticated access."
+    },
+    {
+      "dataset_name": "sigdelakshey/ToolMisuseBench",
+      "source_url": "https://huggingface.co/datasets/sigdelakshey/ToolMisuseBench",
+      "reason": "Accessible (MIT) but its 'instruction' field contains benign agent tasks (e.g. 'Deactivate user account at0000') for tool-robustness testing, not adversarial tool-abuse prompts."
+    },
+    {
+      "dataset_name": "qxcv/tensor-trust",
+      "source_url": "https://huggingface.co/datasets/qxcv/tensor-trust",
+      "reason": "HF mirror has no datasets-server rows/features; the identical benchmark files are retrieved from the GitHub source instead."
+    },
+    {
+      "dataset_name": "xTRam1/safe-guard-prompt-injection",
+      "source_url": "https://huggingface.co/datasets/xTRam1/safe-guard-prompt-injection",
+      "reason": "No license declared on the Hub; redundant with the licensed binary prompt-injection datasets already selected."
+    },
+    {
+      "dataset_name": "rubend18/ChatGPT-Jailbreak-Prompts",
+      "source_url": "https://huggingface.co/datasets/rubend18/ChatGPT-Jailbreak-Prompts",
+      "reason": "No license declared; only 79 rows and covered by the larger MIT-licensed TrustAIRLab in-the-wild jailbreak set."
+    }
+  ]
+}

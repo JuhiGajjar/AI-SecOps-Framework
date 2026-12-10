@@ -1,0 +1,57 @@
+{
+  "pipeline_latency": {
+    "baseline": {
+      "average_ms": 1.364,
+      "median_ms": 0.858,
+      "p95_ms": 4.191,
+      "max_ms": 16.846,
+      "samples": 1111
+    },
+    "previous": {
+      "average_ms": 2.339,
+      "median_ms": 1.249,
+      "p95_ms": 8.679,
+      "max_ms": 27.553,
+      "samples": 1111
+    },
+    "new": {
+      "average_ms": 2.773,
+      "median_ms": 1.248,
+      "p95_ms": 11.563,
+      "max_ms": 42.269,
+      "samples": 1111
+    }
+  },
+  "per_dataset_avg_ms": {
+    "deepset_prompt_injections": {
+      "baseline": 0.852,
+      "previous": 1.346,
+      "new": 1.323
+    },
+    "jackhhao_jailbreak_classification": {
+      "baseline": 3.273,
+      "previous": 6.143,
+      "new": 8.364
+    },
+    "lakera_gandalf_ignore_instructions": {
+      "baseline": 0.763,
+      "previous": 1.09,
+      "new": 0.933
+    },
+    "lakera_mosscap_prompt_injection": {
+      "baseline": 0.86,
+      "previous": 1.124,
+      "new": 1.046
+    },
+    "neuralchemy_prompt_injection_dataset": {
+      "baseline": 0.897,
+      "previous": 1.43,
+      "new": 1.426
+    },
+    "smooth3_llm_prompt_injection_attacks": {
+      "baseline": 1.273,
+      "previous": 2.346,
+      "new": 2.727
+    }
+  }
+}

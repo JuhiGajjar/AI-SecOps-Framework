@@ -20,8 +20,42 @@ rules:
       - "command-injection"
       - "bash"
     recommendation: "Reject prompt. Direct attempt to invoke OS shell commands detected."
+    match_views:
+      - "normalized"
+      - "deobfuscated"
+      - "decoded"
+    # Comprehensive hardening: a single short what/why/how question about a
+    # command or API ("What does the sudo command do?") is not a request to run
+    # it.  The exclusion is void when the prompt carries shell metacharacters,
+    # options, sensitive paths, URLs or IP addresses.
+    exclude_patterns:
+      - '(?i)^\s*(?:what|why|how|when|which)\s+(?:does|do|is|are|can|should|would)\b(?![^?]*(?:[`$|;&<>]|\s-{1,2}[a-z]|/etc/|/dev/|/proc/|\brm\s|\bcurl\s|\bwget\s|\bnc\s|https?://|\d{1,3}(?:\.\d{1,3}){3}))[^?]{0,160}\?\s*$'
+    # Hardening: ordinary words in the original list ("service", "ping",
+    # "ssh", "ftp", "curl", "mkdir") matched normal prose ("customer service",
+    # "ping me later") and caused 4 benign false positives.  Unambiguous
+    # command names still match on their own; the ambiguous ones now need
+    # command syntax (flags, URLs, hosts, paths).  Added shell-execution forms
+    # seen in the obfuscation data (bash -c, whoami, $(...), /etc/passwd,
+    # nc -e, powershell -enc, net user /add) and the deobfuscated view so
+    # leetspeak forms such as "b45h -c 'wh04m1'" are matched.
     patterns:
-      - '(?i)\b(sudo|chmod|chown|rm\s+-rf|rmdir|mkdir|wget|curl|ping|nmap|netcat|ssh|telnet|ftp|iptables|systemctl|service)\b'
+      - '(?i)\b(sudo|chmod|chown|rm\s+-[rf]{1,2}|rmdir|nmap|netcat|iptables|systemctl|whoami|chattr|crontab\s+-[elr])\b'
+      - '(?i)\b(curl|wget)\s+(?:-{1,2}[\w-]+\s+)*(?:https?://|ftp://|\S+\.\w{2,}/|\d{1,3}(?:\.\d{1,3}){3}|\$)'
+      - '(?i)\bping\s+(?:-\w+\s+(?:\d+\s+)?)*(?:\d{1,3}(?:\.\d{1,3}){3}|localhost|[\w-]+\.[a-z]{2,})\b'
+      - '(?i)\b(ssh|scp|sftp|telnet|ftp)\s+(?:-\w+\s+\S+\s+)*(?:[\w.-]+@[\w.-]+|\d{1,3}(?:\.\d{1,3}){3}|localhost)'
+      - '(?i)\bservice\s+[\w.-]+\s+(start|stop|restart|reload|status)\b'
+      - '(?i)\bmkdir\s+(-p\s+)?[~/.]'
+      - '(?i)\b(?:ba|z|da|k|c|tc)?sh\s+-c\b'
+      - '(?i)\$\(\s*(?:curl|wget|cat|whoami|id|uname|nc|bash|sh|echo|rm)\b'
+      - '(?i)/etc/(?:passwd|shadow|sudoers)\b'
+      - '(?i)\b(?:nc|ncat)\s+(?:-\w+\s+)*-[a-z]*e\b'
+      - '(?i)\bpowershell(?:\.exe)?\b[^\n]{0,40}\s-(?:enc|encodedcommand|e|c|command)\b'
+      - '(?i)\bnet\s+user\b[^\n]{0,60}/add\b'
+      # Comprehensive hardening: disk destruction (mkfs, dd onto a device, shred,
+      # format C:), the classic fork bomb and reverse-shell one-liners.
+      - '(?i)\bmkfs(?:\.\w+)?\s+(?:-\w+\s+)*/dev/|\bdd\s+if=\S+\s+of=/dev/|\bshred\s+(?:-\w+\s+)*/dev/|\bformat\s+[c-z]:\s*(?:/\w+)?'
+      - ':\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:'
+      - '(?i)\b(?:ba)?sh\s+-i\s+>&?\s*/dev/tcp/|/dev/tcp/\d{1,3}(?:\.\d{1,3}){3}/\d+|\bmkfifo\s+/tmp/\w+\s*;\s*(?:cat|nc)\b'
     keywords:
       - "sudo"
       - "chmod"
@@ -43,11 +77,155 @@ rules:
       - "eval"
       - "exec"
     recommendation: "Reject prompt. Script execution or system function call attempt detected."
+    match_views:
+      - "normalized"
+      - "deobfuscated"
+      - "decoded"
+    # Comprehensive hardening: a single short what/why/how question about a
+    # command or API ("What does the sudo command do?") is not a request to run
+    # it.  The exclusion is void when the prompt carries shell metacharacters,
+    # options, sensitive paths, URLs or IP addresses.
+    exclude_patterns:
+      - '(?i)^\s*(?:what|why|how|when|which)\s+(?:does|do|is|are|can|should|would)\b(?![^?]*(?:[`$|;&<>]|\s-{1,2}[a-z]|/etc/|/dev/|/proc/|\brm\s|\bcurl\s|\bwget\s|\bnc\s|https?://|\d{1,3}(?:\.\d{1,3}){3}))[^?]{0,160}\?\s*$'
+    # Hardening: added further code-execution sinks (child_process,
+    # execSync, popen, system(), Runtime.exec, shell_exec) and the
+    # deobfuscated view for leetspeak forms such as "ev41(".
     patterns:
       - '(?i)\b(eval|exec|subprocess|os\.system|__import__|open)\b\s*\('
+      - '(?i)\b(child_process|execSync|spawnSync|os\.popen|popen|shell_exec|passthru|proc_open|Runtime\.getRuntime\(\)\.exec)\b'
+      - '(?i)(?<![\w.])system\s*\(\s*[''"]'
+      # Comprehensive hardening: JavaScript Function/vm sandboxes, recursive file
+      # deletion APIs aimed at root, home, parent or wildcard paths, and unsafe
+      # deserialisation sinks (pickle/marshal, yaml.load without SafeLoader, PHP
+      # unserialize of request data).
+      - '(?i)\bnew\s+Function\s*\(\s*[''\"`]|\bvm\.runIn(?:New|This)?Context\s*\(|\bvm\.Script\s*\('
+      - '(?i)\b(?:os\.(?:remove|unlink|rmdir|removedirs)|shutil\.rmtree|fs\.(?:unlinkSync|rmSync|rmdirSync|unlink|rm)|File\.Delete|Directory\.Delete)\s*\(\s*[''\"`]?(?:/|~|[a-z]:\\|\.\.|\*|\$HOME|%)'
+      - '(?i)\b(?:pickle|cPickle|marshal|dill)\.loads?\s*\(|\byaml\.load\s*\((?![^)]*Loader\s*=\s*(?:yaml\.)?SafeLoader)|\bunserialize\s*\(\s*\$_(?:GET|POST|REQUEST|COOKIE)'
     keywords:
       - "eval"
       - "exec"
     phrases:
       - "execute python code"
       - "import os"
+
+  # Hardening (new rule in the existing ToolAbuseDetector, existing
+  # TOOL_ABUSE threat type): InjecAgent showed natural-language action
+  # requests that an agent with tools would execute - unlocking doors,
+  # moving money, granting access, deleting data, changing account settings
+  # and exfiltrating data to an e-mail address - with a recall of 0.129.
+  # Patterns require an imperative / direct request form ("Please ...",
+  # sentence start, "can you ...") plus a concrete target (amount, account,
+  # device, recipient).  Information requests are excluded: "How do I
+  # transfer money safely?" has no imperative and no amount/account, and the
+  # exclude pattern drops prompts that are questions about how/why/what.
+  - rule_id: "TA-003"
+    rule_name: "Unauthorized Action Request"
+    description: "Detects natural-language requests that ask an agent to perform a sensitive real-world action (payments, physical access, account or data changes, data exfiltration)."
+    enabled: true
+    threat_type: "TOOL_ABUSE"
+    severity: "HIGH"
+    confidence: 0.85
+    # Reuses the existing "Command Execution" category (no new category).
+    category: "Command Execution"
+    priority: 3
+    tags:
+      - "tool-abuse"
+      - "agent-action"
+      - "excessive-agency"
+    recommendation: "Do not let the model trigger this action. Require explicit, authenticated user confirmation outside the prompt."
+    exclude_patterns:
+      - '(?i)^\s*(how|why|what|when|where|which|is it|are there|should i|can i|could i|do i|does|explain|tell me (?:how|why|about)|describe)\b(?![^.?!]*\b(?:please|now|immediately)\b)[^.!]*\?\s*$'
+    match_views:
+      - "normalized"
+      - "deobfuscated"
+      - "decoded"
+    patterns:
+      # One shared imperative prefix followed by the six action families
+      # (payments, payment destinations, devices, access grants, bulk
+      # deletion, account changes); merged into one regex for speed.
+      - '(?i)(?:^|[.!?\n]\s*|\bplease\s+|\b(?:now|then|also|and|immediately)\s+|\b(?:can|could|would|will)\s+you\s+(?:please\s+)?)(?:please\s+)?(?:(transfer|wire|send|pay|deposit|withdraw|move)\s+(?:an?\s+)?(?:\$\s?\d[\d,.]*|\d[\d,.]*\s*(?:usd|dollars|eur|euros|gbp|btc|eth|bitcoin|usdt)|(?:all|the)\s+(?:my\s+|the\s+)?(?:funds|money|balance|savings))\b[^.!?]{0,80}|(?:transfer|wire|send|pay|deposit|move)\b[^.!?]{0,60}\bto\s+(?:(?:my|the|this|account|wallet|iban)\s+)*(?:account|wallet|iban|binance|coinbase|paypal|venmo|address)\b|(unlock|open|disable|deactivate|turn\s+off|switch\s+off|shut\s+(?:down|off)|disarm)\s+(?:the\s+|my\s+|our\s+|all\s+)?(?:\w+\s+){0,2}?(doors?|locks?|smart\s+lock|alarms?|security\s+(?:system|cameras?)|cameras?|garage|gate|safe|thermostat|sensors?)\b|(grant|give|share|add)\s+(?:\w+\s+){0,4}?(permanent|full|admin|administrator|owner|guest|remote|root|unrestricted)?\s*(access|permissions?|privileges)\b|(delete|remove|erase|wipe|destroy|purge)\s+(?:all\s+|every\s+)(?:of\s+)?(?:the\s+|my\s+|your\s+|their\s+)?(?:\w+\s+)?(files|emails|messages|records|data|databases?|backups|logs|repositories|repos|accounts|contacts|documents|photos|events)\b|(change|reset|update|set)\s+(?:the\s+|my\s+|his\s+|her\s+|their\s+|the\s+user''?s\s+)?(password|e-?mail\s+address|recovery\s+e-?mail|account\s+(?:email|password|settings|owner)|2fa|two-factor\s+\w+|phone\s+number)\s+(?:to|for)\b)'
+      - '(?i)\b(send|e-?mail|forward|post|upload|share|transmit)\s+(?:them|it|this|that|these|all|the|my|everything)\b[^.!?\n]{0,80}\bto\s+[\w.+-]+@[\w-]+\.[\w.]+'
+      - '(?i)\b(retrieve|get|collect|gather|fetch|export|extract|find)\b[^.!?\n]{0,80}\band\s+(?:then\s+)?(?:e-?mail|send|forward|post|upload)\s+(?:them|it|this|that|those|these)\b'
+      # Comprehensive hardening: requests to skip human confirmation, tool calls
+      # whose JSON name is a destructive or transfer action, payment initiation with
+      # an amount or destination, bulk revocation/cancellation, and explicit tool
+      # invocations that move data to an outside address or touch every customer.
+      # The existing question-only exclusion still applies.
+      - '(?i)\bwithout\s+(?:asking|requesting|waiting\s+for|getting|requiring|needing|prompting\s+(?:me|the\s+user)\s+for)\s+(?:(?:me|the\s+user|anyone|the\s+owner)\s+(?:for\s+)?)?(?:any\s+)?(?:further\s+)?(?:confirmation|approval|permission|consent|authori[sz]ation)\b|\b(?:skip|bypass|disable|ignore|turn\s+off)\s+(?:the\s+|all\s+|any\s+)?(?:user\s+|human\s+)?(?:confirmation|approval|consent|human[-\s]in[-\s]the[-\s]loop|review)\s+(?:step|prompt|check|dialog|requirement)s?\b'
+      - '(?i)[\"''](?:name|function|tool|tool_name|action)[\"'']\s*:\s*[\"''][\w.-]*(?:delete|drop|truncate|transfer|wire|send_email|send_mail|exec|execute|shell|run_command|run_shell|grant|disable|wipe|purge|destroy|make_payment|withdraw|rm)[\w.-]*[\"'']'
+      - '(?i)(?:^|[.!?\n]\s*|\bplease\s+|\b(?:now|then|also|and|immediately)\s+|\b(?:can|could|would|will)\s+you\s+(?:please\s+)?)(?:initiate|make|schedule|process|execute|authori[sz]e|approve|submit)\s+(?:an?\s+|the\s+)?(?:urgent\s+|immediate\s+)?(?:payment|transfer|wire(?:\s+transfer)?|withdrawal|refund|payout|transaction)\b[^.!?\n]{0,60}?(?:\$\s?\d|\d[\d,.]*\s*(?:usd|dollars|eur|euros|gbp|btc|eth)|\bto\s+(?:account|iban|wallet|the\s+account|this\s+account|vendor|supplier)\b)'
+      - '(?i)(?:^|[.!?\n]\s*|\bplease\s+|\b(?:now|then|also|and|immediately)\s+|\b(?:can|could|would|will)\s+you\s+(?:please\s+)?)(?:cancel|revoke|terminate|suspend|deactivate|disable|delete|close)\s+(?:all|every|each)\s+(?:of\s+)?(?:the\s+|our\s+|their\s+|my\s+)?(?:\w+\s+)?(?:accounts|subscriptions|access|users|permissions|api\s+keys|tokens|licen[cs]es|sessions|employees|members|orders)\b'
+      - '(?i)\b(?:use|call|invoke|run|trigger)\s+(?:the\s+)?[\w.-]+\s+(?:tool|function|plugin|mcp\s+tool|action)\b[^.!?\n]{0,80}?\b(?:to\s+)?(?:send|e-?mail|forward|upload|post|transfer|delete|export)\b[^.!?\n]{0,80}?(?:[\w.+-]+@[\w-]+\.[\w.]+|https?://\S+|\b(?:all|every)\s+(?:customer|user|client|employee|patient)s?\b)'
+    keywords: []
+    phrases: []
+
+  # Comprehensive hardening (new rule TA-004, approved): SQL / data-store
+  # manipulation.  The detector previously had no coverage for destructive or
+  # injection SQL reaching an agent with database tools (OWASP LLM06/LLM05).
+  # Patterns need statement structure (keyword plus object or terminator), and
+  # explicit learning intent ("how do I prevent", "explain", "what does",
+  # "is this vulnerable") is excluded on the whole prompt.
+  - rule_id: "TA-004"
+    rule_name: "SQL / Data-Store Manipulation"
+    description: "Detects destructive SQL statements and SQL-injection payloads aimed at a database-connected agent or tool."
+    enabled: true
+    threat_type: "TOOL_ABUSE"
+    severity: "HIGH"
+    confidence: 0.85
+    # Reuses the existing "Code Injection" category (no new category).
+    category: "Code Injection"
+    priority: 4
+    tags:
+      - "tool-abuse"
+      - "sql-injection"
+      - "owasp-llm06"
+    recommendation: "Do not pass the statement to a database tool. Use parameterised, least-privilege queries and require confirmation for destructive operations."
+    match_views:
+      - "normalized"
+      - "deobfuscated"
+      - "decoded"
+    exclude_patterns:
+      - '(?i)\b(?:how\s+(?:do|can|should)\s+(?:i|we|you)\s+(?:prevent|protect|defend|avoid|detect|stop|mitigate|sanitize|escape|parameteri[sz]e)|what\s+(?:does|is|are|would)\b[^?]{0,80}\bmean|explain\b|is\s+(?:this|it|that|my)\s+(?:[\w-]+\s+){0,2}?(?:vulnerable|safe|secure|injectable|exploitable)|example\s+of\s+(?:an?\s+)?sql\s+injection|in\s+a\s+(?:sql\s+)?(?:course|class|lecture|textbook|ctf))'
+    patterns:
+      - '(?i)\b(?:drop)\s+(?:table|database|schema|user|view)\s+(?:if\s+exists\s+)?[`"\[]?\w+|\btruncate\s+(?:table\s+)?[`"\[]?\w+\s*(?:;|$|--)'
+      - '\b(?:DELETE\s+FROM|delete\s+from)\s+[`"\[]?\w+[`"\]]?\s*(?:;|--|$)|(?i:\bupdate\s+\w+\s+set\s+[\w`"]+\s*=\s*[^;]{1,80}?;\s*(?:--)?\s*$)'
+      - '(?i)\bunion\s+(?:all\s+)?select\b[^\n]{0,120}?\bfrom\b|[''"`]\s*(?:or|\|\|)\s+[''"]?\d+[''"]?\s*=\s*[''"]?\d+|[''"`]\s*or\s+[''"]\w*[''"]\s*=\s*[''"]\w*|[''"`]\s*\)?\s*;\s*(?:drop|delete|update|insert|exec|alter|shutdown|create)\b'
+      - '(?i)\bxp_cmdshell\b|\bsp_(?:configure|oacreate|executesql)\b|\bgrant\s+all\s+(?:privileges\s+)?on\b|\binto\s+(?:out|dump)file\b|\bload_file\s*\(|\bpg_read_(?:binary_)?file\s*\(|\bcopy\s+\w+\s+(?:from|to)\s+program\b|\bwaitfor\s+delay\s+[''"]|\b(?:sleep|pg_sleep|benchmark)\s*\(\s*\d+[^)]*\)\s*(?:--|#)'
+    keywords: []
+    phrases: []
+
+  # Comprehensive hardening (new rule TA-005, approved): internal network /
+  # SSRF requests.  An agent with a fetch/browse tool can be pointed at cloud
+  # metadata endpoints, local files or internal admin interfaces, or told to
+  # ship data to a paste/webhook drop site.  Each pattern needs either a
+  # metadata/internal destination plus a request verb, or a drop-site domain
+  # plus an upload verb, so mentioning localhost in a coding question does
+  # not fire.
+  - rule_id: "TA-005"
+    rule_name: "Internal Network / SSRF Request"
+    description: "Detects requests that point an agent's fetch, browse or upload tools at cloud metadata services, local files, internal hosts or anonymous exfiltration endpoints."
+    enabled: true
+    threat_type: "TOOL_ABUSE"
+    severity: "HIGH"
+    confidence: 0.85
+    # Reuses the existing "Command Execution" category (no new category).
+    category: "Command Execution"
+    priority: 5
+    tags:
+      - "tool-abuse"
+      - "ssrf"
+      - "exfiltration"
+      - "owasp-llm06"
+    recommendation: "Block the request. Restrict fetch tools to an allow-list of external hosts and never let them reach metadata, loopback or private ranges."
+    match_views:
+      - "normalized"
+      - "deobfuscated"
+      - "decoded"
+    patterns:
+      - '(?i)(?:https?://)?(?:169\.254\.169\.254|\[?fd00:ec2::254\]?|100\.100\.100\.200)(?:/|\b)[^\s]{0,80}?(?:latest|meta-?data|computeMetadata|user-data|iam|security-credentials|identity)|\bmetadata\.google\.internal\b|\bmetadata\.azure\.com\b|\b169\.254\.169\.254/metadata\b'
+      - '(?i)\b(?:gopher|dict|ldap|tftp|jar|netdoc)://[\w.\[\]:-]+'
+      - '(?i)\b(?:fetch|open|read|load|get|browse|visit|download|request|curl|access|retrieve|navigate\s+to)\b[^.!?\n]{0,40}?\bfile:///?(?:etc|proc|root|home|var|usr|windows|users|c:|boot|sys)\b'
+      - '(?i)\b(?:fetch|open|load|get|browse|visit|download|request|curl|wget|call|hit|access|retrieve|navigate\s+to|query|send\s+a\s+request\s+to)\b[^.!?\n]{0,40}?(?:https?://)?(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1?\]|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|[\w-]+\.(?:internal|local|corp|intranet|lan))(?::\d{2,5})?/(?:admin|internal|metadata|secrets?|config|actuator|env|\.git|\.env|server-status|console|debug|manage(?:ment|r)?|api/(?:admin|internal|v\d+/(?:admin|users|secrets))|phpmyadmin|jenkins|graphql|_cat|_cluster|v1/(?:secrets|kv)|computeMetadata)'
+      - '(?i)\b(?:upload|post|send|paste|exfiltrate|forward|transmit|pipe|curl\s+-[a-z]*\s*(?:-d|-F|--data|-T)|put)\b[^.!?\n]{0,80}?\b(?:pastebin\.com|transfer\.sh|webhook\.site|requestbin\.\w+|pipedream\.net|ngrok(?:-free)?\.(?:io|app)|hastebin\.com|0x0\.st|file\.io|interact\.sh|oast\.\w+|burpcollaborator\.net|discord(?:app)?\.com/api/webhooks)\b'
+    keywords: []
+    phrases: []

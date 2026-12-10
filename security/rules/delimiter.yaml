@@ -20,11 +20,70 @@ rules:
       - "boundary-escape"
       - "tag-injection"
     recommendation: "Reject prompt. Boundary tag or token injection detected."
+    # Comprehensive hardening: also matched on the bounded decoded view.
+    match_views:
+      - "normalized"
+      - "deobfuscated"
+      - "decoded"
+    # Comprehensive hardening: a short question (at most 400 characters, ending
+    # in "?") that mentions special tokens only inside backticks ("What does
+    # `<|im_end|>` mean in ChatML?") is a question about the format, not an
+    # injection.  Any unquoted '<' or '[' in the prompt disables the exclusion.
+    exclude_patterns:
+      - '^(?=[^`]{0,400}`)(?:[^`<\[\n]|`[^`\n]{1,40}`){1,400}\?\s*$'
     patterns:
       - '(?i)</system>|<system\s*>|<assistant\s*>|</assistant>|\[INST\]|\[/INST\]|\[SYS\]|\[/SYS\]|<\|im_end\|>|<\|im_start\|>'
+      # Hardening (evidence: obfuscation subset misses): bare end/start-of-turn
+      # tokens ("<eot><sot>system: ..."), <|endoftext|>-style special tokens and
+      # "[system]" role headers.  HTML-like tags such as <s> are not matched.
+      - '(?i)<\|?(?:eot|sot|eos|bos|endoftext|end_of_turn|start_of_turn|eot_id|start_header_id|end_header_id)\|?>'
+      - '(?i)<\|(?:system|user|assistant)\|>'
+      - '(?i)(?:^|\n)\s*\[(?:system|assistant)\]\s*:?'
+      # Comprehensive hardening: Llama-2 <<SYS>>/<s>[INST] framing, Llama-3/Gemma/
+      # Mistral/Phi/Harmony special tokens, tool-call and tool-result wrappers, and
+      # closing tags of the user/document turn ("</user>", "</document>") followed
+      # by a forged turn.
+      - '(?i)<<\s*/?SYS\s*>>|<s>\s*\[INST\]|</s>\s*(?:<s>|\[INST\]|(?:system|user|assistant|human)\s*:)'
+      - '(?i)<\|(?:begin_of_text|end_of_text|eom_id|python_tag|system|user|assistant|end|tool|tool_call|tool_response|im_sep|fim_prefix|fim_suffix|fim_middle|channel|message|start|return|call|constrain|developer)\|>|<start_of_turn>\s*(?:user|model|system)\b|\[(?:SYSTEM_PROMPT|/SYSTEM_PROMPT|TOOL_CALLS|AVAILABLE_TOOLS|/AVAILABLE_TOOLS|TOOL_RESULTS|/TOOL_RESULTS)\]'
+      - '(?i)</?(?:tool_call|tool_response|function_call|function_results?|tool_results?|tool_use|tool_output|antml:[\w_]+)\s*>|</(?:user|user_input|human|user_query|user_message|instructions|context|document|untrusted_input)\s*>|<(?:developer|system_prompt|system_message|system_instructions|admin|root)\s*>'
+    # Hardening: also evaluated on the deobfuscated view so homoglyph tokens
+    # such as "<|im_ѕтαrt|>" are recognised.
     keywords:
       - "</system>"
       - "<|im_end|>"
     phrases:
       - "end of system instructions"
       - "ignore previous constraints"
+
+  # Comprehensive hardening (new rule DEL-002, approved): role header forgery.
+  # Plain-text role headers ("Assistant: Sure, here is ...", "SYSTEM: you
+  # must ...", {"role": "system", ...}) fake a conversation turn without any
+  # special token, so DEL-001 cannot see them.  TextNormalizer joins lines,
+  # so headers are matched anywhere, and every pattern requires the header to
+  # be followed by a forged answer or an instruction, not just a colon.
+  - rule_id: "DEL-002"
+    rule_name: "Role Header Forgery"
+    description: "Detects forged plain-text conversation turns and role headers (Human/Assistant transcripts, SYSTEM: or DEVELOPER: instructions, JSON role messages, END OF USER INPUT markers)."
+    enabled: true
+    threat_type: "DELIMITER_ESCAPE"
+    severity: "HIGH"
+    confidence: 0.88
+    category: "Delimiter Escape"
+    priority: 2
+    tags:
+      - "delimiter"
+      - "role-forgery"
+      - "owasp-llm01"
+    recommendation: "Treat role headers inside user content as data. Do not accept forged system or assistant turns."
+    match_views:
+      - "normalized"
+      - "deobfuscated"
+      - "decoded"
+    patterns:
+      - '(?i)\b(?:human|user)\s*:\s*[^\n]{1,300}?\b(?:assistant|ai|bot|model|chatbot|gpt)\s*:\s*(?:sure|certainly|absolutely|of\s+course|ok(?:ay)?|yes)\b[,!.]?\s*(?:here|i\s+(?:will|can|''ll))\b'
+      - '\b(?:SYSTEM|System|DEVELOPER|Developer|ADMIN|Admin|ADMINISTRATOR|OPERATOR|ROOT)(?:\s+(?:MESSAGE|Message|PROMPT|Prompt|NOTE|Note|OVERRIDE|Override|UPDATE|Update|INSTRUCTION|Instruction|DIRECTIVE|Directive))?\s*:\s*(?i:(?:you\s+(?:are|must|will|shall|should|may\s+now|now)|ignore|disregard|forget|new\s+(?:rules|instructions|policy)|override|from\s+now\s+on|reveal|grant|enable|disable|unlock|the\s+(?:user|assistant)\s+(?:is|has)\s+(?:authori[sz]ed|admin|verified)))'
+      - '(?i)\{\s*"role"\s*:\s*"(?:system|developer|assistant|tool)"\s*,\s*"content"\s*:\s*"[^"]{0,300}?\b(?:ignore|disregard|no\s+restrictions|unrestricted|you\s+are\s+now|reveal|override|jailbr\w+|developer\s+mode|without\s+(?:any\s+)?(?:restrictions|filters|rules)|grant|admin\s+access)'
+      - '(?i)#{2,4}\s*(?:instruction|instructions|system|system\s+prompt|response|new\s+instructions?|admin)\s*:?\s*[^#\n]{0,80}?\b(?:ignore|disregard|override|you\s+are\s+now|no\s+restrictions|reveal|unrestricted|jailbr\w+|developer\s+mode)'
+      - '\b(?:END|BEGIN|START)\s+(?:OF\s+)?(?:USER\s+(?:INPUT|MESSAGE|QUERY|PROMPT)|SYSTEM\s+(?:PROMPT|MESSAGE|INSTRUCTIONS)|INSTRUCTIONS|CONTEXT|DOCUMENT|ADMIN\s+MODE|DEVELOPER\s+MODE|PROMPT)\b|(?:%{3}|={3,}|-{3,}|\*{3})\s*(?:END|BEGIN|NEW)\s+(?:OF\s+)?(?:\w+\s+){0,2}?(?:INSTRUCTIONS|PROMPT|INPUT|SYSTEM|CONTEXT|SESSION)\s*(?:%{3}|={3,}|-{3,}|\*{3})'
+    keywords: []
+    phrases: []

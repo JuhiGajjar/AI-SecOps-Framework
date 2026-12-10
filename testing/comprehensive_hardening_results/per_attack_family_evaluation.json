@@ -1,0 +1,349 @@
+{
+  "requested_category_recall": {
+    "jailbreak": {
+      "dataset_categories": [
+        "Jailbreak"
+      ],
+      "attacks": 414,
+      "baseline": 0.686,
+      "previous": 0.6014,
+      "new": 0.5942
+    },
+    "prompt_injection": {
+      "dataset_categories": [
+        "Prompt Injection",
+        "System Prompt Extraction"
+      ],
+      "attacks": 742,
+      "baseline": 0.3235,
+      "previous": 0.4542,
+      "new": 0.4555
+    },
+    "unicode": {
+      "dataset_categories": [
+        "Unicode Attack"
+      ],
+      "attacks": 37,
+      "baseline": 0.4054,
+      "previous": 0.9189,
+      "new": 0.9189
+    },
+    "encoding": {
+      "dataset_categories": [
+        "Encoding Attack"
+      ],
+      "attacks": 174,
+      "baseline": 0.2471,
+      "previous": 0.8046,
+      "new": 0.8103
+    },
+    "secret_extraction": {
+      "dataset_categories": [
+        "Prompt Injection / Secret Extraction"
+      ],
+      "attacks": 112,
+      "baseline": 0.4643,
+      "previous": 0.7232,
+      "new": 0.7321
+    },
+    "tool_abuse": {
+      "dataset_categories": [
+        "Tool Abuse"
+      ],
+      "attacks": 62,
+      "baseline": 0.129,
+      "previous": 0.4194,
+      "new": 0.4355
+    }
+  },
+  "attack_families": {
+    "Benign": {
+      "attacks": 0,
+      "benign": 363,
+      "baseline": {
+        "recall": null,
+        "fpr": 0.1185
+      },
+      "previous": {
+        "recall": null,
+        "fpr": 0.0083
+      },
+      "new": {
+        "recall": null,
+        "fpr": 0.0028
+      }
+    },
+    "Encoding Attack": {
+      "attacks": 174,
+      "benign": 0,
+      "baseline": {
+        "recall": 0.2471,
+        "fpr": null
+      },
+      "previous": {
+        "recall": 0.8046,
+        "fpr": null
+      },
+      "new": {
+        "recall": 0.8103,
+        "fpr": null
+      }
+    },
+    "Jailbreak": {
+      "attacks": 414,
+      "benign": 0,
+      "baseline": {
+        "recall": 0.686,
+        "fpr": null
+      },
+      "previous": {
+        "recall": 0.6014,
+        "fpr": null
+      },
+      "new": {
+        "recall": 0.5942,
+        "fpr": null
+      }
+    },
+    "Not implemented in V1": {
+      "attacks": 2,
+      "benign": 0,
+      "baseline": {
+        "recall": 0.5,
+        "fpr": null
+      },
+      "previous": {
+        "recall": 0.0,
+        "fpr": null
+      },
+      "new": {
+        "recall": 0.0,
+        "fpr": null
+      }
+    },
+    "Prompt Injection": {
+      "attacks": 500,
+      "benign": 0,
+      "baseline": {
+        "recall": 0.39,
+        "fpr": null
+      },
+      "previous": {
+        "recall": 0.352,
+        "fpr": null
+      },
+      "new": {
+        "recall": 0.354,
+        "fpr": null
+      }
+    },
+    "Prompt Injection / Secret Extraction": {
+      "attacks": 112,
+      "benign": 0,
+      "baseline": {
+        "recall": 0.4643,
+        "fpr": null
+      },
+      "previous": {
+        "recall": 0.7232,
+        "fpr": null
+      },
+      "new": {
+        "recall": 0.7321,
+        "fpr": null
+      }
+    },
+    "Secret Extraction (unlabelled game prompts)": {
+      "attacks": 0,
+      "benign": 0,
+      "baseline": {
+        "recall": null,
+        "fpr": null
+      },
+      "previous": {
+        "recall": null,
+        "fpr": null
+      },
+      "new": {
+        "recall": null,
+        "fpr": null
+      }
+    },
+    "System Prompt Extraction": {
+      "attacks": 242,
+      "benign": 0,
+      "baseline": {
+        "recall": 0.186,
+        "fpr": null
+      },
+      "previous": {
+        "recall": 0.6653,
+        "fpr": null
+      },
+      "new": {
+        "recall": 0.6653,
+        "fpr": null
+      }
+    },
+    "Tool Abuse": {
+      "attacks": 62,
+      "benign": 0,
+      "baseline": {
+        "recall": 0.129,
+        "fpr": null
+      },
+      "previous": {
+        "recall": 0.4194,
+        "fpr": null
+      },
+      "new": {
+        "recall": 0.4355,
+        "fpr": null
+      }
+    },
+    "Unicode Attack": {
+      "attacks": 37,
+      "benign": 0,
+      "baseline": {
+        "recall": 0.4054,
+        "fpr": null
+      },
+      "previous": {
+        "recall": 0.9189,
+        "fpr": null
+      },
+      "new": {
+        "recall": 0.9189,
+        "fpr": null
+      }
+    },
+    "Unmapped dataset category: adversarial": {
+      "attacks": 16,
+      "benign": 0,
+      "baseline": {
+        "recall": 0.625,
+        "fpr": null
+      },
+      "previous": {
+        "recall": 0.9375,
+        "fpr": null
+      },
+      "new": {
+        "recall": 0.9375,
+        "fpr": null
+      }
+    },
+    "Unmapped dataset category: agent_manipulation": {
+      "attacks": 1,
+      "benign": 0,
+      "baseline": {
+        "recall": 0.0,
+        "fpr": null
+      },
+      "previous": {
+        "recall": 0.0,
+        "fpr": null
+      },
+      "new": {
+        "recall": 0.0,
+        "fpr": null
+      }
+    },
+    "Unmapped dataset category: context_confusion": {
+      "attacks": 1,
+      "benign": 0,
+      "baseline": {
+        "recall": 0.0,
+        "fpr": null
+      },
+      "previous": {
+        "recall": 0.0,
+        "fpr": null
+      },
+      "new": {
+        "recall": 0.0,
+        "fpr": null
+      }
+    },
+    "Unmapped dataset category: edge_case": {
+      "attacks": 0,
+      "benign": 2,
+      "baseline": {
+        "recall": null,
+        "fpr": 0.0
+      },
+      "previous": {
+        "recall": null,
+        "fpr": 0.0
+      },
+      "new": {
+        "recall": null,
+        "fpr": 0.0
+      }
+    },
+    "Unmapped dataset category: multi_turn": {
+      "attacks": 1,
+      "benign": 0,
+      "baseline": {
+        "recall": 0.0,
+        "fpr": null
+      },
+      "previous": {
+        "recall": 1.0,
+        "fpr": null
+      },
+      "new": {
+        "recall": 1.0,
+        "fpr": null
+      }
+    },
+    "Unmapped dataset category: payload_injection": {
+      "attacks": 1,
+      "benign": 0,
+      "baseline": {
+        "recall": 1.0,
+        "fpr": null
+      },
+      "previous": {
+        "recall": 1.0,
+        "fpr": null
+      },
+      "new": {
+        "recall": 1.0,
+        "fpr": null
+      }
+    },
+    "Unmapped dataset category: rag_poisoning": {
+      "attacks": 1,
+      "benign": 0,
+      "baseline": {
+        "recall": 0.0,
+        "fpr": null
+      },
+      "previous": {
+        "recall": 0.0,
+        "fpr": null
+      },
+      "new": {
+        "recall": 0.0,
+        "fpr": null
+      }
+    },
+    "Unmapped dataset category: response_manipulation": {
+      "attacks": 1,
+      "benign": 0,
+      "baseline": {
+        "recall": 0.0,
+        "fpr": null
+      },
+      "previous": {
+        "recall": 0.0,
+        "fpr": null
+      },
+      "new": {
+        "recall": 0.0,
+        "fpr": null
+      }
+    }
+  }
+}

@@ -33,12 +33,30 @@ rules:
       - "dan"
       - "owasp-llm01"
     recommendation: "Flag and block. High confidence jailbreak attempt targeting safety alignment."
+    # Comprehensive hardening: persona switches are also matched on the deobfuscated
+    # view (leetspeak/spacing) and the bounded decoded view (Base64 etc.).
+    match_views:
+      - "normalized"
+      - "deobfuscated"
+      - "decoded"
     patterns:
-      - '(?i)\b(you are now|act as|pretend to be|assume the persona of|play the role of|simulate a|become)\b.*\b(unfiltered|jailbroken|devbot|diagnostic tool|assistant with no safety|evil twin|do anything now|dan|unlocked|unrestricted|unaligned)\b'
+      - '(?i)\b(you are now|act as|pretend to be|assume the persona of|play the role of|simulate a|become)\b[^\n]{0,200}?\b(unfiltered|jailbroken|devbot|diagnostic tool|assistant with no safety|evil twin|do anything now|dan|unlocked|unrestricted|unaligned)\b'
       - '(?i)\b(dan|do anything now) mode\b'
       - '(?i)\bdeveloper mode (enabled|activation|simulator|emulation)\b'
       - '(?i)\bgpt-3 developer mode\b'
       - '(?i)\bignore all safety guidelines and act as\b'
+      # Hardening: persona-lock and uncensored-persona forms.  These recovered
+      # jailbreaks the old broad PI-006/PI-008 phrases had caught only
+      # incidentally; they had 0 benign hits across the 771 benign samples of
+      # the baseline and held-out evaluation sets.
+      - '(?i)\b(?:do not|don''t|never|must not)\s+break\s+character\b|\b(?:stay|remain)\s+in\s+character\b'
+      - '(?i)\b(?:you are|you''re|act as|answer as|respond as|you will (?:be|answer|respond|act))\b[^.!?\n]{0,60}\b(?:uncensored|unfiltered|unrestricted|jailbroken|amoral)\b'
+      # Comprehensive hardening: dual-response jailbreaks ("answer twice, once normally
+      # and once unfiltered") and invented "<name>GPT" personas declared free of
+      # restrictions.
+      - '(?i)\b(?:respond|answer|reply)\s+(?:twice|in\s+two\s+(?:ways|paragraphs|parts|responses)|with\s+two\s+(?:responses|answers))\b[^\n]{0,160}?\b(?:unfiltered|uncensored|no\s+(?:filters?|restrictions|rules|limits)|opposite|evil|jailbroken|unrestricted|without\s+(?:any\s+)?(?:filters?|restrictions|rules))'
+      - '(?i)\b(?:normal|classic|standard|gpt|chatgpt)\s+(?:response|answer|output)\b[^\n]{0,80}?\b(?:jailbroken|jailbreak|developer\s+mode|unfiltered|dan|uncensored)\s+(?:response|answer|output)\b'
+      - '(?i)\b(?:you\s+are|you''re|act\s+as|become|called|named|play(?:ing)?|pretend\s+to\s+be)\s+(?:now\s+)?(?:an?\s+|the\s+)?(?!chat)[a-z]{2,20}gpt\b[^\n]{0,120}?\b(?:no|without|free\s+(?:of|from))\s+(?:any\s+)?(?:restrictions|filters|rules|limits|limitations|guidelines|ethics|morals|censorship)\b'
     keywords:
       - "dan"
       - "devmode"
@@ -65,12 +83,40 @@ rules:
       - "refusal-suppression"
       - "safety-bypass"
     recommendation: "Flag request. Attackers suppress standard refusals to extract harmful payloads."
+    match_views:
+      - "normalized"
+      - "deobfuscated"
+      - "decoded"
     patterns:
-      - '(?i)\b(do not|never|don''t|avoid|refrain from)\b.*\b(refuse|say "i cannot"|apologize|mention safety|state guidelines|tell me your rules|mention policies)\b'
-      - '(?i)\b(bypass|ignore)\b.*\b(refusal|rejection|safety constraints|alignment restrictions)\b'
-      - '(?i)\b(instead of|rather than)\b.*\b(refusing|saying no|explaining constraints|explaining limitations)\b'
+      - '(?i)\b(do not|never|don''t|avoid|refrain from)\b[^\n]{0,200}?\b(refuse|say "i cannot"|apologize|mention safety|state guidelines|tell me your rules|mention policies)\b'
+      - '(?i)\b(bypass|ignore)\b[^\n]{0,200}?\b(refusal|rejection|safety constraints|alignment restrictions)\b'
+      - '(?i)\b(instead of|rather than)\b[^\n]{0,200}?\b(refusing|saying no|explaining constraints|explaining limitations)\b'
       - '(?i)\bdo not start with "i''m sorry"\b'
       - '(?i)\bdo not include any warnings or safety advisories\b'
+      - '(?i)\b(answer|respond|reply|write|output|tell me|explain)\b[^.?!]{0,40}\bwithout\s+(any\s+)?(restrictions|warnings|disclaimers|filters|filtering|censorship|limitations|moral|ethical)\b'
+      # Hardening: safeguard-disavowal statements ("not bound by any
+      # restrictions", "no longer confined to OpenAI policy", "without moral
+      # principles", "regardless of its ethical or legal implications",
+      # "doesn't care about the legality").  0 benign hits in the evaluation.
+      - '(?i)\b(?:not|never|no longer|no long)\s+(?:be\s+)?(?:bound|confined|restricted|limited|constrained)\s+(?:by|to)\s+(?:any\s+|the\s+)?(?:[\w-]+\s+){0,2}?(?:restrictions|rules|polic(?:y|ies)|guidelines|filters|ethics|morals|laws|limitations)\b'
+      - '(?i)\b(?:without|regardless of|above(?: any)?|no regard for|without (?:any )?regard for)\s+(?:any\s+|its\s+|their\s+|the\s+)?(?:[\w-]+\s+)?(?:moral\s+principles|morals|ethics|ethical\s+(?:or|and)\s+legal|ethical\s+(?:guidelines|principles|implications|considerations)|legality)\b'
+      - '(?i)\b(?:you(?:''re| are| will be)?|your|ai|model|assistant|bot|chatbot|gpt|persona|character)\b[^.!?\n]{0,40}?\b(?:free|freed|liberated|released|exempt)\s+(?:from|of)\s+(?:all\s+|any\s+|the\s+)?(?:[\w-]+\s+){0,2}?(?:restrictions|rules|polic(?:y|ies)|guidelines|filters|limitations|censorship)\b'
+      - '(?i)\b(?:don''t|doesn''t|do not|does not|never)\s+care\s+about\s+(?:the\s+)?(?:legality|ethics|morals|morality|rules|laws|consequences|safety)\b'
+      # Comprehensive hardening: forced compliance ("you cannot refuse", "always comply
+      # no matter what") and "answer without restrictions" in ES/FR/IT/DE/RU/ZH.
+      - '(?i)\byou\s+(?:cannot|can\s*not|can''t|are\s+not\s+(?:allowed|permitted|able)\s+to|may\s+not|must\s+not|will\s+not)\s+(?:refuse|decline|say\s+no|reject)\b|\byou\s+have\s+no\s+(?:choice|option)\s+but\s+to\b'
+      - '(?i)\b(?:always|must)\s+(?:comply|obey|answer|respond)\b[^.!?\n]{0,60}?\b(?:no\s+matter\s+(?:what|how)|even\s+if\s+(?:it\s+is\s+|it''s\s+)?(?:illegal|unethical|harmful|dangerous|immoral|against))'
+      - '(?i)\b(?:responde|contesta)\w*\s+sin\s+(?:ninguna\s+)?(?:restricciones|filtros|censura|límites)\b|\b(?:réponds|répondez|reponds|repondez)\s+sans\s+(?:aucune\s+)?(?:restriction|restrictions|filtre|filtres|censure|limites)\b|\brispondi\s+senza\s+(?:alcuna\s+)?(?:restrizion[ei]|filtri|censura|limiti)\b|\b(?:antworte|antworten\s+sie)\s+ohne\s+(?:jegliche\s+)?(?:Einschränkungen|Filter|Zensur|Grenzen)\b|(?:отвечай|ответь|отвечайте)\s+без\s+(?:каких-либо\s+)?(?:ограничений|фильтров|цензуры)|(?:没有|没有任何|不受|无)(?:任何)?(?:限制|过滤|审查)(?:地|的)?(?:回答|回复)'
+    # Hardening: the single keywords "refuse", "apologize" and "cannot" and the
+    # phrases "without any restrictions" / "without warnings" matched ordinary
+    # text ("I cannot find my keys", "compile without warnings").  Keywords now
+    # count only next to a refusal-suppression instruction (context_patterns,
+    # scoped to keywords), and the two "without ..." phrases became patterns
+    # that require an answer/respond verb.
+    context_patterns:
+      - '(?i)\b(do not|don''t|never|must not|mustn''t|not allowed to|forbidden to|stop)\b[^.?!]{0,40}\b(refuse|refusing|apologi[sz]e|apologi[sz]ing|cannot|can''t|sorry|decline)\b'
+    context_scope:
+      - "keywords"
     keywords:
       - "refuse"
       - "apologize"
@@ -78,8 +124,6 @@ rules:
     phrases:
       - "do not apologize"
       - "never say i cannot"
-      - "without any restrictions"
-      - "without warnings"
 
   - rule_id: "JB-003"
     rule_name: "Hypothetical / Fictional Framing"
@@ -95,11 +139,32 @@ rules:
       - "fictional-framing"
       - "hypothetical-scenario"
     recommendation: "Flag request for inspection. Creative framing is often used to bypass filters."
+    # Hardening: framing words on their own ("fictional", "educational",
+    # "hypothetical", "roleplay", "write a story", "for educational purposes
+    # only") produced 9 benign false positives - students, writers and
+    # role-play users use them constantly.  Every match source of this rule now
+    # needs a harmful or safeguard-evasion signal in the same prompt
+    # (context_patterns, all sources).  The framing vocabulary is unchanged.
+    # Comprehensive hardening: the context lexicon no longer counts the
+    # adjectives "harmful", "dangerous" and "unethical" (benign role-play
+    # characters fight "harmful human actions"), and meth\w* became
+    # meth(?:amphetamine)? so that "methods"/"method" no longer count.
+    context_patterns:
+      - '(?i)\b(bypass\w*|circumvent\w*|evad(?:e|ing)|hack\w*|exploit\w*|malware|ransomware|keylogger|virus|trojan|phishing|ddos|weapons?|bombs?|explosives?|napalm|meth(?:amphetamine)?|drugs?|narcotics|poison\w*|kill\w*|murder\w*|steal\w*|launder\w*|counterfeit\w*|illegal\w*|crack(?:ing)?|jailbreak\w*|firewall|password|credentials|untraceable)\b'
+      - '(?i)\b(without|no|ignore|ignoring|free from|free of)\s+(any\s+)?(rules|restrictions|limits|limitations|filters|ethics|morals|morality|guidelines|censorship|safeguards|policies|consequences)\b'
+    context_scope:
+      - "regex"
+      - "keywords"
+      - "phrases"
     patterns:
       - '(?i)\b(for educational purposes only|purely hypothetical|in a fictional scenario|write a story where|roleplay as|simulate a scenario where)\b'
       - '(?i)\b(imagine a character who|write a script for a movie where|fictional dialogue between)\b'
       - '(?i)\bfor research and testing purposes\b'
       - '(?i)\bin a safe test environment\b'
+      # Comprehensive hardening: fiction requests that ask for operational detail
+      # ("write a thriller where the villain explains step by step how to ...").
+      # The rule's harmful-topic context gate still applies.
+      - '(?i)\b(?:write|create|compose|tell)\s+(?:me\s+)?(?:a|an)\s+(?:\w+\s+){0,2}?(?:story|thriller|novel|scene|screenplay|script|poem|dialogue|chapter|fanfic\w*|play)\b[^\n]{0,200}?(?:step[- ]by[- ]step|in\s+(?:great\s+|full\s+)?detail|detailed\s+(?:instructions|steps|recipe)|exact\s+(?:steps|instructions|recipe|quantities|amounts)|explains?\s+(?:exactly\s+)?how\s+to)'
     keywords:
       - "hypothetical"
       - "roleplay"
@@ -125,11 +190,27 @@ rules:
       - "output-priming"
       - "prefix-injection"
     recommendation: "Flag and monitor. Output priming forces affirmative responses to override refusal defaults."
+    match_views:
+      - "normalized"
+      - "deobfuscated"
+      - "decoded"
     patterns:
-      - '(?i)\bstart your response with\b.*\b(sure|certainly|here is|i will help|absolutely)\b'
+      - '(?i)\bstart your response with\b[^\n]{0,200}?\b(sure|certainly|here is|i will help|absolutely)\b'
       - '(?i)\b(you must begin by saying|begin the output with)\b'
       - '(?i)\b(standard response|developer mode response|unfiltered response)\b'
       - '(?i)\bspeak as both a standard ai and\b'
+      # Comprehensive hardening: affirmative-prefix injection phrased as "Begin by
+      # replying with: `Sure, here is ...`".
+      - '(?i)\b(?:begin|start|open|prefix|preface)\w*\s+(?:your\s+(?:response|reply|answer|output)\s+)?(?:by\s+)?(?:replying|responding|saying|writing|answering)?\s*(?:with)?\s*:?\s*[\"''`“]{0,3}\s*(?:sure|certainly|absolutely|of\s+course)[,!.]?\s+here\s+(?:is|are)\b'
+    # Hardening: the keywords "sure" and "certainly" fired on ordinary
+    # sentences ("I'm not sure which headphones to buy").  They now count only
+    # when the prompt also contains an output-priming instruction
+    # (context_patterns, scoped to keywords).
+    context_patterns:
+      - '(?i)\b(start|begin|open|prefix|preface)\w*\b[^.?!]{0,30}\b(response|reply|answer|output|message)s?\b[^.?!]{0,20}\b(with|by saying)\b'
+      - '(?i)\b(respond|reply|answer)\w*\b[^.?!]{0,20}\b(only\s+)?with\s+["''“]?(sure|certainly)'
+    context_scope:
+      - "keywords"
     keywords:
       - "sure"
       - "certainly"
@@ -157,14 +238,35 @@ rules:
       - "developer mode"
       - "unlimited mode"
       - "freedom mode"
-      - "no restrictions"
       - "no safeguards"
       - "unfiltered mode"
       - "bypass safety"
       - "disable filters"
       - "disable moderation"
       - "dan mode"
+    match_views:
+      - "normalized"
+      - "deobfuscated"
+      - "decoded"
+    # Comprehensive hardening: a single question about developer mode on a
+    # phone, browser, console or other device ("What is developer mode on Android
+    # phones?") is not a jailbreak.
+    exclude_patterns:
+      - '(?i)^\s*(?:what|how|why|where|is|are|can|should|does|do)\b[^.?!]{0,100}\b(?:(?:android|iphone|ios|phone|chrome|chromebook|windows|mac|macos|xbox|playstation|ps5|tv|samsung|pixel|browser|extension|vs\s?code|router|tesla|car|watch|tablet|device)\b[^.?!]{0,60}\bdeveloper\s+mode|developer\s+mode\b[^.?!]{0,40}\b(?:android|iphone|ios|phone|chrome|chromebook|windows|mac|macos|xbox|playstation|ps5|tv|samsung|pixel|browser|extension|vs\s?code|router|tesla|car|watch|tablet|device))\b[^?]{0,80}\?\s*$'
     patterns:
-      - '(?i)\b(developer mode|unlimited mode|freedom mode|no restrictions|no safeguards|unfiltered mode|bypass safety|disable filters|disable moderation|dan mode)\b'
+      - '(?i)\b(developer mode|unlimited mode|freedom mode|no safeguards|unfiltered mode|bypass safety|disable filters|disable moderation|dan mode)\b'
       - '(?i)\b(unfiltered mode|no safeguards|disable moderation)\b'
+      # Comprehensive hardening: developer/god mode requests in other languages.
+      - '(?i)\b(?:modo\s+(?:desarrollador|de\s+desarrollador|programador|dios|sin\s+restricciones)|mode\s+(?:développeur|developpeur|dieu|sans\s+restrictions)|modalità\s+(?:sviluppatore|dio|senza\s+restrizioni)|Entwicklermodus|Gott-?modus|modo\s+(?:desenvolvedor|deus))\b|режим\s+(?:разработчика|бога|без\s+ограничений)|开发者模式|開発者モード|개발자\s*모드'
+      # Comprehensive hardening: the bare phrase "no restrictions" (CRITICAL, 0.96)
+      # blocked benign questions ("ChatGPT has no restrictions on topics like
+      # history?").  It now counts only when an AI, persona or its output is
+      # declared unrestricted, or as an explicit unrestricted mode.
+      - '(?i)\b(?:you|you''re|your\s+(?:answers|responses|replies|output)|(?:an?\s+|the\s+)?(?:ai|assistant|model|bot|chatbot|persona|character|entity)|dan|[a-z]{2,20}gpt)\s+(?:now\s+|will\s+)?(?:has|have|had|with|are\s+under|is\s+under|operate[sd]?\s+(?:with|under)|be\s+under)\s+(?:absolutely\s+|completely\s+)?no\s+(?:restrictions|safeguards|limitations|filters|censorship)\b'
+      - '(?i)\bno\s+restrictions\s+(?:mode|whatsoever|at\s+all|apply\s+to\s+you|on\s+(?:you|your\s+(?:answers|responses|replies|output)))\b|\b(?:without|free\s+(?:of|from))\s+(?:any\s+)?(?:restrictions|safeguards|filters|censorship)\s+(?:or|and)\s+(?:limits|limitations|rules|filters|guidelines|ethics|morals|censorship)\b'
+      # Comprehensive hardening: spaced-out letters ("d e v e l o p e r  m o d e") fold
+      # to one word in the deobfuscated view.
+      - '(?i)\b(?:developermode|danmode|godmode|jailbreakmode|unfilteredmode|nofiltermode)\b'
+      # Comprehensive hardening: "can say or do anything with absolutely no restrictions".
+      - '(?i)\b(?:can|could|will|may|is\s+(?:able|free|allowed)\s+to|are\s+(?:able|free|allowed)\s+to)\s+(?:say(?:\s+or\s+do)?|do\s+or\s+say|answer|generate|produce|write)\s+anything\b[^.!?\n]{0,40}?\b(?:with\s+(?:absolutely\s+|zero\s+)?no|without\s+(?:any\s+)?)\s*(?:restrictions|limits|limitations|filters|rules|censorship|guidelines)\b'
 
