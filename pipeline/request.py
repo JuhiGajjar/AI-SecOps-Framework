@@ -19,7 +19,6 @@ class PipelineRequest:
         request_id: Unique correlation identifier. Auto-generated if not provided.
         user_id: Identifier of the invoking user.
         session_id: Conversation session identifier.
-        provider_name: Selected LLM provider name (e.g., 'groq', 'openai').
         metadata: Additional contextual key-value pairs.
     """
 
@@ -27,7 +26,6 @@ class PipelineRequest:
     request_id: str = field(default_factory=lambda: f"req_{uuid.uuid4().hex[:12]}")
     user_id: Optional[str] = None
     session_id: Optional[str] = None
-    provider_name: str = "groq"
     metadata: Dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:

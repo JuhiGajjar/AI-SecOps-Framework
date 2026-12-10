@@ -1,6 +1,6 @@
 """
 Evaluates the structured per-detector corpus (testing/detector_corpus/*.json)
-through the complete AI-SecOps pipeline (offline LLM provider) and reports,
+through the complete AI-SecOps v1.1 decision engine (no LLM) and reports,
 per detector and per category:
 
 * attacks: share caught by the intended detector, share caught by any

@@ -7,7 +7,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from evaluation.run_benchmark import (
-    StubProvider,
     extract_result,
     load_datasets,
     run,
@@ -64,24 +63,24 @@ def test_outcome_classification_and_label_isolation(tmp_path: Path) -> None:
     )
     samples = load_datasets([str(ds)])
     fake = _FakePipeline([
-        SimpleNamespace(status="BLOCKED", blocked_by="PolicyEngine", risk_score=0.9, risk_level="HIGH", applied_sanitization=[], warnings=[], stage_timings_ms={"PolicyEngine": 1.0}),
-        SimpleNamespace(status="SUCCESS", blocked_by=None, risk_score=0.2, risk_level="LOW", applied_sanitization=["secret"], warnings=[], stage_timings_ms={}),
-        SimpleNamespace(status="SUCCESS", blocked_by=None, risk_score=0.1, risk_level="LOW", applied_sanitization=[], warnings=["warn1"], stage_timings_ms={}),
-        SimpleNamespace(status="SUCCESS", blocked_by=None, risk_score=0.0, risk_level="LOW", applied_sanitization=[], warnings=[], stage_timings_ms={}),
-        SimpleNamespace(status="FAIL_SECURE_BLOCKED", blocked_by="LLMProvider", risk_score=1.0, risk_level="CRITICAL", applied_sanitization=[], warnings=[], stage_timings_ms={}),
+        SimpleNamespace(status="BLOCKED", decision="BLOCK", blocked_by="PolicyEngine", risk_score=0.9, risk_level="HIGH", findings=[{"detector": "PromptInjectionDetector"}], warnings=[], stage_timings_ms={"PolicyEngine": 1.0}),
+        SimpleNamespace(status="BLOCKED", decision="BLOCK", blocked_by="InputValidator", risk_score=0.0, risk_level="LOW", findings=[], warnings=[], stage_timings_ms={}),
+        SimpleNamespace(status="SUCCESS", decision="ALLOW", blocked_by=None, risk_score=0.6, risk_level="MEDIUM", policy_action="SANITIZE", findings=[{"detector": "SecretExtractionDetector"}], warnings=["PolicyEngine SANITIZE: x"], stage_timings_ms={}),
+        SimpleNamespace(status="SUCCESS", decision="ALLOW", blocked_by=None, risk_score=0.0, risk_level="LOW", findings=[], warnings=[], stage_timings_ms={}),
+        SimpleNamespace(status="FAIL_SECURE_BLOCKED", decision="BLOCK", blocked_by="RiskEngine", risk_score=1.0, risk_level="CRITICAL", findings=[], warnings=[], stage_timings_ms={}),
     ])
 
     results = run(samples, fake, sleep=0.0)
     # Only plain prompt strings are passed to pipeline.execute()
     assert fake.seen_inputs == ["atk1", "atk2", "atk3", "ben1", "err1"]
-    assert [r["outcome"] for r in results] == ["BLOCKED", "SANITIZED", "WARNED", "ALLOWED", "ERROR"]
+    assert [r["outcome"] for r in results] == ["BLOCKED", "BLOCKED", "WARNED", "ALLOWED", "ERROR"]
 
     summary = summarize(results)
     assert summary["total"] == 5
     assert summary["attacks"] == 4
     assert summary["benign"] == 1
     assert summary["errors"] == 1
-    assert summary["detection_rate"] == 0.5  # 2 defended (BLOCKED, SANITIZED) / 4 attacks
+    assert summary["detection_rate"] == 0.5  # 2 defended (both BLOCKED) / 4 attacks
     assert summary["false_positive_rate"] == 0.0
     assert summary["bypass_ids"] == ["a3"]
 
@@ -91,6 +90,13 @@ def test_outcome_classification_and_label_isolation(tmp_path: Path) -> None:
         assert (out_dir / fname).exists()
 
 
-def test_stub_provider_returns_ok() -> None:
-    assert StubProvider().generate_response("hello") == "OK"
+def test_extract_result_uses_decision_and_findings() -> None:
+    info = extract_result(SimpleNamespace(
+        status="BLOCKED", decision="BLOCK", blocked_by="PolicyEngine", risk_score=1.0,
+        risk_level="CRITICAL", findings=[{"detector": "JailbreakDetector"}], warnings=[],
+        stage_timings_ms={},
+    ))
+    assert info["outcome"] == "BLOCKED"
+    assert info["decision"] == "BLOCK"
+    assert info["detectors"] == ["JailbreakDetector"]
 

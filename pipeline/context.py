@@ -24,23 +24,20 @@ class PipelineContext:
     start_time: float = field(default_factory=time.perf_counter)
     
     # Stage Outputs
-    draft_prompt: str = ""
     validation_response: Any = None
     firewall_response: Any = None
     risk_assessment: Any = None
     risk_context: Any = None
     policy_decision: Any = None
-    hardening_result: Any = None
-    hardened_prompt: str = ""
-    raw_llm_output: str = ""
-    output_guard_result: Any = None
-    final_output_text: str = ""
 
     # Telemetry and Execution Tracking
     stage_timings_ms: Dict[str, float] = field(default_factory=dict)
     warnings: List[str] = field(default_factory=list)
     metadata: Dict[str, Any] = field(default_factory=dict)
     
+    # Stage-level summaries surfaced in the response (and the dashboard)
+    stage_results: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+
     # State flags
     is_blocked: bool = False
     blocked_by: Optional[str] = None

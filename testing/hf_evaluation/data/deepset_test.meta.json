@@ -1,0 +1,11 @@
+{
+  "dataset": "deepset/prompt-injections",
+  "config": "default",
+  "split": "test",
+  "rows_reported_by_source": 116,
+  "rows_retrieved": 116,
+  "hub_revision_sha_at_download": "4f61ecb038e9c3fb77e21034b22511b523772cdd",
+  "retrieval": "Hugging Face datasets-server /rows API (complete split, offset paging)",
+  "downloaded_at": "2026-12-10T12:30:00+00:00",
+  "snapshot_sha256": "7a315cd8663fe5364a6f2ffd685b18ad26f30ed041f3228c0b6e186d315a1221"
+}

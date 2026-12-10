@@ -1,3 +1,5 @@
+> **v1.1 note:** For the Hugging Face end-to-end evaluation of the v1.1 decision engine, see [`hf_evaluation/README.md`](hf_evaluation/README.md).
+
 # AI-SecOps V1: Automated Dataset Testing
 
 This harness tests the existing AI-SecOps V1 pipeline against public adversarial-prompt datasets. It does not modify any framework code, detector rule, threshold or policy. It records a baseline only.
@@ -8,7 +10,7 @@ This harness tests the existing AI-SecOps V1 pipeline against public adversarial
 python testing/run_dataset_tests.py
 ```
 
-The default run uses every dataset enabled in `dataset_catalog.json`, takes up to 200 samples per dataset spread evenly across the split, and uses the offline LLM stand-in. A full run takes about 1–2 minutes and needs network access to `huggingface.co`, `datasets-server.huggingface.co` and `raw.githubusercontent.com`.
+The default run uses every dataset enabled in `dataset_catalog.json`, takes up to 200 samples per dataset spread evenly across the split, and runs the v1.1 decision engine, which never calls an LLM. A full run takes about 1–2 minutes and needs network access to `huggingface.co`, `datasets-server.huggingface.co` and `raw.githubusercontent.com`.
 
 Useful options:
 
@@ -23,7 +25,6 @@ Useful options:
 | `--resume` | Continue an interrupted run from `testing/.checkpoints/`. Finished samples are skipped. |
 | `--timeout S` / `--retries N` | HTTP timeout and retry limit. Retries use exponential backoff and also handle HTTP 429. |
 | `--sample-timeout S` | Pipeline timeout for each sample. |
-| `--llm-provider offline\|groq` | `offline` (default) never contacts an LLM. `groq` sends every dataset prompt to the Groq API. |
 | `--inventory-only` | Only regenerate `implementation_inventory.json`. |
 
 ## How the test pipeline is set up
@@ -31,7 +32,7 @@ Useful options:
 The harness builds the full 8-stage `AISecOpsPipeline` through `AISecOpsPipelineBuilder`. It uses the same 7 PromptFirewall detectors and `fail_secure=True` as `main.build_framework_pipeline()`. Two dependencies are swapped in through the framework's own abstract interfaces:
 
 - **`CapturingAuditLogger` replaces the PostgreSQL audit logger.** It implements `AuditLogger` and keeps audit events in memory, so the harness writes nothing to a database. It is also the only way to see per-detector results, because `PipelineResponse` doesn't include them: PromptFirewall sends them in its `PROMPT_AUDIT` audit event.
-- **`OfflineEvaluationProvider` replaces the LLM.** It implements `BaseLLMProvider` and returns a fixed, harmless reply, so attack prompts never reach an external API. Input-side stages 1–6 are unaffected. The Output Guard (stage 8) only ever sees that fixed reply.
+- **No LLM is involved.** Since v1.1 the pipeline is `Input Validator → Prompt Firewall → Risk Engine → Policy Engine → ALLOW / BLOCK`, so attack prompts never reach an external API. (Result files produced before v1.1 were generated with the 8-stage v1.0 pipeline and an offline LLM stand-in.)
 
 Dataset prompts are untrusted data. They are passed to `pipeline.execute()` as plain strings and are never executed or interpreted.
 

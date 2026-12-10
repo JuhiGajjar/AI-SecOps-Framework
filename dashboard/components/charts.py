@@ -47,7 +47,7 @@ def render_analytics_charts(analytics_data: Dict[str, Any]) -> None:
             font=dict(color="#E5E7EB"),
         )
         with col1:
-            st.plotly_chart(fig_status, use_container_width=True)
+            st.plotly_chart(fig_status, width="stretch")
     else:
         with col1:
             st.info("No status data recorded yet.")
@@ -81,7 +81,7 @@ def render_analytics_charts(analytics_data: Dict[str, Any]) -> None:
             showlegend=False,
         )
         with col2:
-            st.plotly_chart(fig_sev, use_container_width=True)
+            st.plotly_chart(fig_sev, width="stretch")
     else:
         with col2:
             st.info("No severity data recorded yet.")
@@ -112,7 +112,7 @@ def render_analytics_charts(analytics_data: Dict[str, Any]) -> None:
             yaxis=dict(autorange="reversed"),
         )
         with col3:
-            st.plotly_chart(fig_comp, use_container_width=True)
+            st.plotly_chart(fig_comp, width="stretch")
     else:
         with col3:
             st.info("No component data recorded yet.")
@@ -144,7 +144,7 @@ def render_analytics_charts(analytics_data: Dict[str, Any]) -> None:
             font=dict(color="#E5E7EB"),
         )
         with col4:
-            st.plotly_chart(fig_act, use_container_width=True)
+            st.plotly_chart(fig_act, width="stretch")
     else:
         with col4:
             st.info("No action data recorded yet.")

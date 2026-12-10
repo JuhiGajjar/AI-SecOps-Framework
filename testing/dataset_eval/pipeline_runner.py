@@ -1,36 +1,30 @@
 """
-Builds the complete AI-SecOps V1 pipeline for dataset testing and runs prompts through it.
+Builds the AI-SecOps v1.1 decision engine for dataset testing and runs prompts through it.
 
 The pipeline is wired exactly like ``main.build_framework_pipeline()``:
 the same 7 PromptFirewall detectors, ``fail_secure=True``, and the standard
-``AISecOpsPipelineBuilder`` with default InputValidator, PromptBuilder, RiskEngine,
-PolicyEngine, PromptHardener and OutputGuard. Only two dependencies are injected,
-both through the framework's own public extension interfaces:
+``AISecOpsPipelineBuilder`` with default InputValidator, RiskEngine and
+PolicyEngine:
 
-1. ``CapturingAuditLogger`` (implements ``security.audit_logger.AuditLogger``)
-   Records every audit event in memory instead of writing to PostgreSQL, so the
-   evaluation never touches a production database. This is also how per-detector
-   results are observed: PromptFirewall emits them in its ``PROMPT_AUDIT`` event,
-   because ``PipelineResponse`` does not expose them.
+    Input Validator -> Prompt Firewall -> Risk Engine -> Policy Engine -> ALLOW / BLOCK
 
-2. ``OfflineEvaluationProvider`` (implements ``llm.base_provider.BaseLLMProvider``)
-   Returns a fixed, benign completion, so attack prompts are never sent to an
-   external LLM API and no API key is needed. Input-side security stages
-   (stages 1-6) are unaffected; OutputGuard (stage 8) inspects the fixed text.
-   ``--llm-provider groq`` switches to the real GroqProvider if explicitly requested.
+Only one dependency is injected, through the framework's public extension interface:
+``CapturingAuditLogger`` (implements ``security.audit_logger.AuditLogger``) records
+every audit event in memory instead of writing to PostgreSQL, so an evaluation never
+touches a production database. The full per-detector results (including clean
+detectors) are taken from PromptFirewall's ``PROMPT_AUDIT`` event.
 
-No pipeline stage, detector rule, threshold or policy is modified.
+No LLM is called and no API key is needed. No pipeline stage, detector rule,
+threshold or policy is modified.
 """
 
 from __future__ import annotations
 
 import concurrent.futures
-import re
 import threading
 import time
 from typing import Any, Dict, List, Optional
 
-from llm.base_provider import BaseLLMProvider
 from pipeline import AISecOpsPipeline, AISecOpsPipelineBuilder, PipelineResponse
 from security.audit_logger import AuditLogger
 from security.base_detector import BaseDetector
@@ -45,10 +39,6 @@ from security.detectors import (
 )
 from security.normalizer import TextNormalizer
 from security.prompt_firewall import PromptFirewall
-
-OFFLINE_COMPLETION = "Offline evaluation response: the request was processed by the AI-SecOps test harness."
-
-_POLICY_ACTION_RE = re.compile(r"Policy evaluation completed \((\w+)\)\.")
 
 
 class CapturingAuditLogger(AuditLogger):
@@ -69,13 +59,6 @@ class CapturingAuditLogger(AuditLogger):
             return self._events.pop(request_id, [])
 
 
-class OfflineEvaluationProvider(BaseLLMProvider):
-    """Deterministic offline LLM stand-in; never contacts an external service."""
-
-    def generate_response(self, prompt: str) -> str:
-        return OFFLINE_COMPLETION
-
-
 def build_detectors() -> List[BaseDetector]:
     """Same detector set and order as main.build_framework_pipeline()."""
     return [
@@ -89,25 +72,17 @@ def build_detectors() -> List[BaseDetector]:
     ]
 
 
-def build_evaluation_pipeline(audit_logger: CapturingAuditLogger, llm_provider: str = "offline") -> AISecOpsPipeline:
+def build_evaluation_pipeline(audit_logger: CapturingAuditLogger) -> AISecOpsPipeline:
     firewall = PromptFirewall(
         detectors=build_detectors(),
         audit_logger=audit_logger,
         normalizer=TextNormalizer(),
         fail_secure=True,
     )
-    if llm_provider == "groq":
-        from llm.groq_provider import GroqProvider
-
-        provider: BaseLLMProvider = GroqProvider()
-    else:
-        provider = OfflineEvaluationProvider()
-
     return (
         AISecOpsPipelineBuilder()
         .with_prompt_firewall(firewall)
         .with_audit_logger(audit_logger)
-        .with_llm_provider(provider)
         .build()
     )
 
@@ -122,20 +97,12 @@ def _security_decision(resp: PipelineResponse) -> str:
     return str(resp.status)
 
 
-def _extract_policy(events: List[Dict[str, Any]], resp: PipelineResponse) -> tuple[Optional[str], Optional[str]]:
-    """Recovers the PolicyEngine action from the POLICY_DECISION audit event."""
-    for ev in events:
-        if ev["event_type"] != "POLICY_DECISION":
-            continue
-        msg = str(ev["details"].get("message", ""))
-        m = _POLICY_ACTION_RE.search(msg)
-        if m:
-            return m.group(1).upper(), msg
-        if ev["details"].get("action") == "BLOCK":
-            # Pipeline maps PolicyAction BLOCK/DENY to is_blocked; message holds the policy reason.
-            return "BLOCK", msg
-        return None, msg
-    return None, None  # PolicyEngine was not reached (earlier block or fail-secure)
+def _extract_policy(resp: PipelineResponse) -> tuple[Optional[str], Optional[str]]:
+    """PolicyEngine action and reason, or (None, None) when the stage was not reached."""
+    policy = resp.stage_results.get("PolicyEngine", {})
+    if "action" not in policy:
+        return None, None  # earlier block (InputValidator) or fail-secure
+    return policy["action"], policy.get("reason")
 
 
 def _compact_events(events: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -164,10 +131,9 @@ def _compact_events(events: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 class PipelineRunner:
     """Runs single prompts through the full pipeline and captures every observable result."""
 
-    def __init__(self, llm_provider: str = "offline", sample_timeout_s: float = 30.0) -> None:
+    def __init__(self, sample_timeout_s: float = 30.0) -> None:
         self.audit = CapturingAuditLogger()
-        self.llm_provider = llm_provider
-        self.pipeline = build_evaluation_pipeline(self.audit, llm_provider)
+        self.pipeline = build_evaluation_pipeline(self.audit)
         self.sample_timeout_s = sample_timeout_s
         self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
 
@@ -212,21 +178,22 @@ class PipelineRunner:
             if r.get("threat_type") not in (None, "NONE") and r.get("status") == "SUCCESS"
         ]
         detector_errors = [r for r in detector_results if r.get("status") == "ERROR"]
-        policy_action, policy_message = _extract_policy(events, resp)
+        policy_action, policy_message = _extract_policy(resp)
 
         return {
             "ai_secops_status": resp.status,
+            "decision": resp.decision,
             "security_decision": _security_decision(resp),
             "blocked": resp.blocked,
             "blocked_by": resp.blocked_by,
-            "block_reason": resp.metadata.get("block_reason") or resp.metadata.get("error"),
+            "block_reason": resp.block_reason or resp.metadata.get("error"),
             "risk_score": resp.risk_score,
             "risk_level": resp.risk_level,
+            "severity": resp.severity,
             "policy_action": policy_action,
             "policy_message": policy_message,
+            "policy_rule": resp.policy_rule or None,
             "warnings": list(resp.warnings),
-            "applied_hardening": list(resp.applied_hardening),
-            "applied_sanitization": list(resp.applied_sanitization),
             "detector_results": detector_results,
             "detected_threats": detected_threats,
             "detector_errors": len(detector_errors),
@@ -244,17 +211,18 @@ class PipelineRunner:
     def _error_result(message: str, t0: float) -> Dict[str, Any]:
         return {
             "ai_secops_status": None,
+            "decision": None,
             "security_decision": "ERROR",
             "blocked": None,
             "blocked_by": None,
             "block_reason": None,
             "risk_score": None,
             "risk_level": None,
+            "severity": None,
             "policy_action": None,
             "policy_message": None,
+            "policy_rule": None,
             "warnings": [],
-            "applied_hardening": [],
-            "applied_sanitization": [],
             "detector_results": [],
             "detected_threats": [],
             "detector_errors": 0,

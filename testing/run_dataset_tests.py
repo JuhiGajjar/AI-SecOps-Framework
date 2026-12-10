@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-AI-SecOps V1 - automated evaluation against public adversarial-prompt datasets.
+AI-SecOps v1.1 - automated evaluation against public adversarial-prompt datasets.
 
 One command:
 
@@ -11,12 +11,12 @@ One command:
 3. Retrieves each enabled dataset directly from its online source
    (Hugging Face datasets-server rows API / streaming, or raw public URLs).
 4. Sends every sampled prompt, as an untrusted string, through the COMPLETE
-   AI-SecOps V1 pipeline (all 8 stages, same 7 detectors as main.py).
+   AI-SecOps v1.1 decision engine (Input Validator -> Prompt Firewall -> Risk Engine
+   -> Policy Engine -> ALLOW/BLOCK; same 7 detectors as main.py).
 5. Writes one JSON result file per dataset plus testing/testing_summary.json.
 
 Isolation: audit events are captured in memory (no PostgreSQL / production data is
-touched) and an offline deterministic LLM stand-in is used (no prompts are sent to
-an external LLM). See testing/dataset_eval/pipeline_runner.py. No framework code,
+touched) and no LLM is called (the v1.1 engine has no LLM stage). See testing/dataset_eval/pipeline_runner.py. No framework code,
 rule, threshold or policy is modified.
 
 Run `python testing/run_dataset_tests.py --help` for options.
@@ -42,7 +42,7 @@ if str(TESTING_DIR) not in sys.path:
 
 from dataset_eval import metrics  # noqa: E402
 from dataset_eval.inventory import build_inventory  # noqa: E402
-from dataset_eval.pipeline_runner import OFFLINE_COMPLETION, PipelineRunner  # noqa: E402
+from dataset_eval.pipeline_runner import PipelineRunner  # noqa: E402
 from dataset_eval.sources import DatasetAccessError, FetchSettings, iter_dataset  # noqa: E402
 from dataset_eval.storage import Checkpoint, atomic_write_json, done_ids, safe_filename, utc_now  # noqa: E402
 
@@ -177,7 +177,7 @@ def run_dataset(entry: Dict[str, Any], args, runner: PipelineRunner, fetch: Fetc
         "retrieval": {k: v for k, v in retrieval.items() if not k.startswith("_")},
         "max_samples": args.max_samples,
         "sampling": args.sampling,
-        "llm_provider": args.llm_provider,
+        "pipeline": "v1.1",
     }
     ckpt = Checkpoint(Path(args.output_dir) / ".checkpoints", entry["key"], archive_dir)
 
@@ -239,11 +239,10 @@ def run_dataset(entry: Dict[str, Any], args, runner: PipelineRunner, fetch: Fetc
         "retrieval_fallback_reason": retrieval.get("_fallback_from"),
         "retrieval_error": retrieval_error,
         "testing_timestamp": utc_now(),
-        "pipeline_under_test": "AI-SecOps V1 AISecOpsPipeline (8 stages) built via AISecOpsPipelineBuilder with the 7 PromptFirewall detectors used by main.py",
+        "pipeline_under_test": "AI-SecOps v1.1 AISecOpsPipeline (InputValidator -> PromptFirewall -> RiskEngine -> PolicyEngine -> ALLOW/BLOCK) built via AISecOpsPipelineBuilder with the 7 PromptFirewall detectors used by main.py",
         "test_isolation": {
             "audit_logger": "in-memory CapturingAuditLogger (no database writes)",
-            "llm_provider": args.llm_provider,
-            "offline_llm_completion": OFFLINE_COMPLETION if args.llm_provider == "offline" else None,
+            "llm": "none (v1.1 decision engine never calls an LLM)",
         },
     }
     exec_summary = metrics.execution_summary(records, max(selected, len(records)))
@@ -317,7 +316,6 @@ def build_summary(results: List[Dict[str, Any]], args, catalog: Dict[str, Any], 
             "split_override": args.split,
             "config_override": args.config,
             "batch_size": args.batch_size,
-            "llm_provider": args.llm_provider,
             "resume": args.resume,
         },
         "implementation_inventory_file": str(_rel(inventory_path)),
@@ -343,7 +341,7 @@ def build_summary(results: List[Dict[str, Any]], args, catalog: Dict[str, Any], 
 def print_report(summary: Dict[str, Any]) -> None:
     line = "=" * 118
     print("\n" + line)
-    print(" AI-SECOPS V1 - DATASET EVALUATION REPORT")
+    print(" AI-SECOPS v1.1 - DATASET EVALUATION REPORT")
     print(line)
     hdr = f" {'dataset':<44}{'n':>5}{'allow':>7}{'block':>7}{'f-sec':>6}{'err':>5}{'prec':>7}{'recall':>8}{'F1':>7}{'acc':>7}{'FP':>5}{'FN':>5}"
     print(hdr)
@@ -378,7 +376,7 @@ def print_report(summary: Dict[str, Any]) -> None:
 # CLI
 # --------------------------------------------------------------------------- #
 def parse_args(argv=None):
-    p = argparse.ArgumentParser(description="Evaluate AI-SecOps V1 against public adversarial-prompt datasets.")
+    p = argparse.ArgumentParser(description="Evaluate AI-SecOps v1.1 against public adversarial-prompt datasets.")
     p.add_argument("--datasets", nargs="+", metavar="KEY", help="dataset keys to run (default: all enabled in the catalog)")
     p.add_argument("--list", action="store_true", help="list catalog datasets and exit")
     p.add_argument("--max-samples", type=int, default=200, help="maximum samples per dataset (default 200)")
@@ -392,8 +390,6 @@ def parse_args(argv=None):
     p.add_argument("--timeout", type=float, default=30.0, help="HTTP request timeout in seconds")
     p.add_argument("--retries", type=int, default=4, help="HTTP retry limit")
     p.add_argument("--sample-timeout", type=float, default=30.0, help="per-sample pipeline timeout in seconds")
-    p.add_argument("--llm-provider", choices=["offline", "groq"], default="offline",
-                   help="'offline' (default) never contacts an LLM; 'groq' sends dataset prompts to the Groq API")
     p.add_argument("--output-dir", default=str(TESTING_DIR), help="where JSON results are written (default testing/)")
     p.add_argument("--progress-every", type=int, default=50)
     p.add_argument("--inventory-only", action="store_true", help="only (re)write implementation_inventory.json")
@@ -437,15 +433,13 @@ def main(argv=None) -> int:
     else:
         selected = [e for e in entries if e.get("enabled", True)]
     print(f"[2/4] catalog loaded: {len(selected)} dataset(s) selected, max {args.max_samples} samples each "
-          f"({args.sampling} sampling), LLM provider: {args.llm_provider}")
-    if args.llm_provider == "groq":
-        print("      WARNING: dataset prompts will be sent to the external Groq API.")
+          f"({args.sampling} sampling)")
 
     fetch = FetchSettings(timeout_s=args.timeout, retries=args.retries, batch_size=args.batch_size,
                           sampling=args.sampling, log=print)
-    runner = PipelineRunner(llm_provider=args.llm_provider, sample_timeout_s=args.sample_timeout)
+    runner = PipelineRunner(sample_timeout_s=args.sample_timeout)
     results = []
-    print("[3/4] running datasets through the AI-SecOps V1 pipeline")
+    print("[3/4] running datasets through the AI-SecOps v1.1 decision engine")
     try:
         for i, entry in enumerate(selected, 1):
             print(f"  ({i}/{len(selected)}) {entry['dataset_name']}  [{entry['source_platform']}]")

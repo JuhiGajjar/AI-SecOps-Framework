@@ -8,7 +8,10 @@ project-includes = [
     "attacks/**/*.py",
     "config/**/*.py",
     "core/**/*.py",
-    "llm/**/*.py",
+    "pipeline/**/*.py",
+    "risk_engine/**/*.py",
+    "policy_engine/**/*.py",
+    "dashboard/**/*.py",
     "database/**/*.py",
     "tests/**/*.py",
     "*.py"

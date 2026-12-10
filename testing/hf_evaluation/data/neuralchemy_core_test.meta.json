@@ -1,0 +1,11 @@
+{
+  "dataset": "neuralchemy/Prompt-injection-dataset",
+  "config": "core",
+  "split": "test",
+  "rows_reported_by_source": 942,
+  "rows_retrieved": 942,
+  "hub_revision_sha_at_download": "7d70432dfcf47a821612cbf9d34e9d9e3ad20e75",
+  "retrieval": "Hugging Face datasets-server /rows API (complete split, offset paging)",
+  "downloaded_at": "2026-12-10T12:30:03+00:00",
+  "snapshot_sha256": "5e41ec5c2a0f6b1b89ff306b835100a75c76927cbc7be7efbf9a89207d612e03"
+}

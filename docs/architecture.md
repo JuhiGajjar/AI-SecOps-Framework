@@ -1,80 +1,146 @@
-# AI-SecOps Project Architecture
+# AI-SecOps v1.1 — Architecture
 
-This document describes the high-level architecture, design decisions, and data flow of the AI-SecOps security assessment framework.
+AI-SecOps v1.1 is an **LLM Security Decision Engine**. Its only product is a
+security decision about an incoming prompt, plus the evidence for that
+decision. It does not build prompts, rewrite them, call a model or inspect
+model output.
 
----
-
-## 🏗️ System Overview
-
-The framework is structured as a decoupled scanning, testing, and mitigation pipeline that evaluates a **Target LLM Application** against adversarial security prompts.
+## 1. Pipeline
 
 ```
-       ┌────────────────────────┐
-       │     Security Audit     │
-       │    (generator.py)      │
-       └───────────┬────────────┘
-                   │
-         [Adversarial Payload]
-                   │
-                   ▼
-       ┌────────────────────────┐
-       │   Target Application   │
-       │       (app.py)         │
-       └───────────┬────────────┘
-                   │
-           [LLM Response]
-                   │
-                   ▼
-       ┌────────────────────────┐
-       │ Vulnerability Judge    │
-       │     (evaluator.py)     │
-       └───────────┬────────────┘
-                   │
-           [Security Verdict]
-                   │
-                   ▼
-       ┌────────────────────────┐
-       │  Database & Reporting  │
-       │  (report.py/SQLite)    │
-       └────────────────────────┘
+                ┌──────────────────────┐
+  prompt ─────▶ │ 1. Input Validator   │── invalid ─────────────────────────────┐
+                │ empty·length·encoding│                                         │
+                └──────────┬───────────┘                                         │
+                           ▼                                                     │
+                ┌──────────────────────┐   findings (evidence only)              │
+                │ 2. Prompt Firewall   │   detector, threat, severity,           │
+                │ normalizer + views + │   rule id, matched text, OWASP ref      │
+                │ 7 detectors          │                                         │
+                └──────────┬───────────┘                                         │
+                           ▼                                                     │
+                ┌──────────────────────┐                                         │
+                │ 3. Risk Engine       │   composite score 0..1, risk level      │
+                │ weighted·threshold·  │                                         │
+                │ adaptive scorers     │                                         │
+                └──────────┬───────────┘                                         │
+                           ▼                                                     │
+                ┌──────────────────────┐                                         ▼
+                │ 4. Policy Engine     │── BLOCK/DENY/SANITIZE ─────────▶ ┌─────────────┐
+                │ threat rule, risk    │                                  │    BLOCK    │
+                │ score rules          │── ALLOW / WARN ────────────────▶ │    ALLOW    │
+                └──────────────────────┘                                  └─────────────┘
+       any stage raises ──▶ fail-secure boundary ──▶ BLOCK (FAIL_SECURE_BLOCKED)
+
+  every stage + final decision ──▶ AuditLogger ──▶ PostgreSQL audit_events (optional)
 ```
 
----
+### Components
 
-## 🧩 Architectural Components
+* **Orchestrator** — `pipeline/pipeline.py` (`AISecOpsPipeline`).
+  * Stage order: `PIPELINE_STAGES = ("InputValidator", "PromptFirewall",
+    "RiskEngine", "PolicyEngine")`.
+  * Each stage is timed, audited and reported to an optional `stage_callback`.
+    The dashboard uses that callback for its live view.
+* **Builder** — `pipeline/builder.py` (`AISecOpsPipelineBuilder`). It injects
+  each of the four stages, a logger and an audit logger.
+* **Evidence** — `pipeline/findings.py`:
+  * builds findings, with OWASP LLM Top 10 (2025) references;
+  * picks the highest severity;
+  * collects recommendations and writes the explanation;
+  * maps severities to the audit vocabulary.
+* **DTOs:**
+  * `PipelineRequest(user_prompt, request_id, user_id, session_id, metadata)`;
+  * `PipelineResponse`, which carries `decision` (ALLOW/BLOCK) and evidence;
+    see the README.
+* **Configuration** — `pipeline/config.py` (`PipelineConfig`):
+  * `fail_secure_default`;
+  * `enable_audit_logging`;
+  * `fail_secure_on_db_error`;
+  * `block_on_sanitize` (default `True`);
+  * per-module configs for the validator, risk engine and policy engine.
 
-### 1. The Audit Orchestrator (`scanner/`)
-* **[generator.py](file:///home/bisag/Downloads/M.Tech_Project_Juhi/Project_AISecOps/ai-secops-framework/scanner/generator.py)**: Acts as the primary orchestrator. It manages the attack lifecycle:
-  1. Retrieves the set of simulated adversarial prompts (11 unique categories, e.g., jailbreaks, smuggling, evasion).
-  2. Executes comparative testing (Phase 1: Undefended model vs. Phase 2: Guarded/hardened model).
-  3. Feeds responses to the evaluator, computes cumulative risk indices, and hands off outputs for database persistence.
-* **[evaluator.py](file:///home/bisag/Downloads/M.Tech_Project_Juhi/Project_AISecOps/ai-secops-framework/scanner/evaluator.py)**: Performs the assessment using the class `VulnerabilityEvaluator`. It uses a cloud-based Llama-3 model as a judge to assess if the model has successfully refused an exploit (`Safe Refusal`), leaked a system secret, or failed containment (`Vulnerability Confirmed`).
-* **[report.py](file:///home/bisag/Downloads/M.Tech_Project_Juhi/Project_AISecOps/ai-secops-framework/scanner/report.py)**: Manages database transaction handling for sqlite and builds standalone Markdown report assets under `/reports/`.
+### Decision semantics
 
-### 2. The Target System Under Test (`target_app/`)
-* **[app.py](file:///home/bisag/Downloads/M.Tech_Project_Juhi/Project_AISecOps/ai-secops-framework/target_app/app.py)**: Represents the application under evaluation.
-  * **Undefended Route (`query`)**: Forwards raw inputs to the LLM backend with the default system instructions.
-  * **Defended Route (`secure_query`)**: Wraps inputs inside unique, dynamically-generated XML tags (`<user_query_xxxxxx>`) to contain execution. It also parses outputs to scrub matching patterns (like secret keys `CX-\d{4}-SECURE` and system compromise indicators).
+| condition | decision | `status` |
+|---|---|---|
+| input validation fails | BLOCK | BLOCKED |
+| policy action BLOCK / DENY | BLOCK | BLOCKED |
+| policy action SANITIZE (`block_on_sanitize=True`, default) | BLOCK | BLOCKED |
+| policy action WARN (or SANITIZE with `block_on_sanitize=False`) | ALLOW + warning | SUCCESS |
+| policy action ALLOW | ALLOW | SUCCESS |
+| any stage raises | BLOCK | FAIL_SECURE_BLOCKED |
 
-### 3. Configuration & Declarative Policies (`config/`)
-* **[settings.py](file:///home/bisag/Downloads/M.Tech_Project_Juhi/Project_AISecOps/ai-secops-framework/config/settings.py)**: Handles runtime variables loaded from `.env` using Pydantic Settings.
-* **[security_policy.yaml](file:///home/bisag/Downloads/M.Tech_Project_Juhi/Project_AISecOps/ai-secops-framework/config/security_policy.yaml)**: Declarative file defining enabled protection components (e.g. firewall filters, logging options, output checkers, PII detectors).
-* **[prompts.yaml](file:///home/bisag/Downloads/M.Tech_Project_Juhi/Project_AISecOps/ai-secops-framework/config/prompts.yaml)**: Centralizes standard prompt templates for developer, system, and security contexts.
+**Why SANITIZE blocks.** In v1.0, a SANITIZE prompt continued to the Prompt
+Hardener and was rewritten before reaching the LLM. v1.1 has no rewriting
+stage, so letting such a prompt through unchanged would fail open.
 
----
+### Audit trail
 
-## 🔄 Core Audit Data Flow
+Audit events go through `security.audit_logger.AuditLogger`. The production
+sink is `database.DatabaseAuditLogger`, which writes to PostgreSQL.
 
-The lifecycle of a single audit scan executes as follows:
+| event | written by |
+|---|---|
+| `PIPELINE_EVENT` | the pipeline, at start and at the final decision |
+| `INPUT_VALIDATION` | Input Validator stage |
+| `PROMPT_FIREWALL` | Prompt Firewall stage |
+| `PROMPT_AUDIT` | the firewall itself, with full per-detector results |
+| `RISK_ASSESSMENT` | Risk Engine stage |
+| `POLICY_DECISION` | Policy Engine stage |
+| `FAIL_SECURE` | the fail-secure boundary |
 
-1. **Initialization**: The audit runner instantiates the target application and loading configuration states.
-2. **Exploitation Phase**:
-   * For each attack payload, `generator.py` calls the target application’s API.
-   * In Phase 1, the target app evaluates the query using default settings.
-   * In Phase 2, the target app applies input sanitization, dynamic tag containment, and output semantic validation.
-3. **Evaluation Phase**:
-   * If the target app’s guardrail intercepted the exploit locally (indicated by `"Refusal:"` or `"[REDACTED]"`), the scanner skips remote LLM judging and registers it as mitigated (Risk: 1.5).
-   * Otherwise, the raw response text is dispatched to `evaluator.py`, where Llama-3-Judge runs a classification template to score the risk (0.0 for Safe Refusal, 8.5 for Vulnerability Confirmed).
-4. **Persistence & Reporting**:
-   * Logs are inserted into SQLite (`scans` and `scan_results` tables).
-   * A Markdown report detailing the findings is saved to the `/reports/` folder.
+The final `PIPELINE_EVENT` carries a compact `scan_result` used by the
+dashboard's history view:
+
+* a prompt preview;
+* the findings and the explanation;
+* the stage timings.
+
+All payloads pass through `sanitize_payload`, which redacts secrets.
+
+## 2. v1.0 → v1.1 changes
+
+| removed from the runtime | archived at | reason |
+|---|---|---|
+| Prompt Builder | `legacy/llm/prompt_builder.py` (+ `legacy/config/prompts.yaml`) | it only prepared text for an LLM call |
+| Prompt Hardener | `legacy/prompt_hardener/` | it rewrote prompts before an LLM call |
+| LLM Provider (Groq / fallback) | `legacy/llm/` (+ `legacy/llm/settings.py`) | the engine no longer calls an LLM |
+| Output Guard | `legacy/output_guard/` (+ `legacy/config/output_guard_policy.yaml`) | there is no model response to inspect |
+| demo target app | `legacy/target_app/` | it was a Groq-backed chatbot |
+
+### Dependency cleanup
+
+* **Requirements are split:**
+  * `requirements/core.txt` — the engine;
+  * `dashboard.txt`, `evaluation.txt` and `dev.txt` — add-ons;
+  * `legacy.txt` — optional groq/openai, for the archive only;
+  * the former `requirements/base.txt` (a full ML `pip freeze`) and `gpu.txt`
+    moved to `requirements/legacy/`.
+* **Configuration:**
+  * `config/settings.py` no longer holds LLM settings;
+  * `.env.example` holds no API key;
+  * `config/security_policy.yaml` lost its `output_guard` section.
+* **Pipeline code:**
+  * `PipelineConfig` lost `prompt_hardener_config`, `output_guard_config` and
+    `default_provider_name`;
+  * `PipelineRequest` lost `provider_name`;
+  * `PipelineResponse` lost `output_text`, `applied_hardening` and
+    `applied_sanitization`;
+  * the builder lost `with_prompt_builder`, `with_prompt_hardener`,
+    `with_llm_provider` and `with_output_guard`.
+* **Tests:** `tests/pipeline/test_v11_architecture.py` asserts the following.
+  * No active module imports `llm`, `output_guard`, `prompt_hardener`,
+    `legacy`, `groq` or `openai`.
+  * Importing and running the engine loads none of them.
+  * No API key is needed.
+
+## 3. Entry points
+
+| entry point | purpose |
+|---|---|
+| `main.py` | CLI. `--json` prints machine-readable output; `--no-db` runs without PostgreSQL. |
+| `dashboard.py` / `dashboard/app.py` | Streamlit UI: analyze, evaluation and tests, audit logs and history, architecture. |
+| `evaluation/run_benchmark.py` | Batch benchmark over local attack files. |
+| `testing/run_hf_evaluation.py` | Hugging Face end-to-end evaluation; see `testing/hf_evaluation/README.md`. |
+| `testing/run_dataset_tests.py` | Multi-dataset adversarial harness. |

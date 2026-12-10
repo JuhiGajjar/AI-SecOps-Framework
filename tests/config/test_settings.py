@@ -10,16 +10,6 @@ print(settings.DEBUG)
 print()
 
 print("=" * 40)
-print("LLM")
-print("=" * 40)
-
-print(settings.MODEL_NAME)
-print(settings.TEMPERATURE)
-print(settings.MAX_TOKENS)
-
-print()
-
-print("=" * 40)
 print("Database")
 print("=" * 40)
 

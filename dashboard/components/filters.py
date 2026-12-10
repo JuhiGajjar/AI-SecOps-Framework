@@ -25,7 +25,7 @@ def render_sidebar_filters() -> Dict[str, Any]:
     st.sidebar.title("🛡️ Controls & Filters")
 
     # Refresh Control
-    if st.sidebar.button("🔄 Refresh Real-Time Audit Data", use_container_width=True, key="btn_refresh_audit_data"):
+    if st.sidebar.button("🔄 Refresh Real-Time Audit Data", width="stretch", key="btn_refresh_audit_data"):
         st.rerun()
 
     st.sidebar.markdown("---")
@@ -40,7 +40,7 @@ def render_sidebar_filters() -> Dict[str, Any]:
 
     status_options = ["ALL", "SUCCESS", "BLOCKED", "FAIL_SECURE", "ALLOWED"]
     severity_options = ["ALL", "CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]
-    component_options = ["ALL"] + PIPELINE_STAGES
+    component_options = ["ALL", "AISecOpsPipeline", *PIPELINE_STAGES]
     limit_options = [10, 25, 50, 100, 250]
 
     status_idx = status_options.index(current_status) if current_status in status_options else 0
@@ -87,7 +87,7 @@ def render_sidebar_filters() -> Dict[str, Any]:
     apply_clicked = st.sidebar.button(
         "→ Apply Filters",
         type="primary",
-        use_container_width=True,
+        width="stretch",
         key="btn_apply_filters",
     )
 

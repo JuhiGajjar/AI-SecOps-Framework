@@ -1,0 +1,5 @@
+# OPTIONAL — archived v1.0 modules under legacy/ (Prompt Builder, Prompt Hardener,
+# LLM Provider, Output Guard, target_app). NOT needed by the v1.1 decision engine.
+-r core.txt
+groq>=0.9.0
+openai>=1.0.0

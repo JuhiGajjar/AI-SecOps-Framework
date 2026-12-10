@@ -1,2 +1,1 @@
--r base.txt
-uvloop==0.22.1
+-r core.txt

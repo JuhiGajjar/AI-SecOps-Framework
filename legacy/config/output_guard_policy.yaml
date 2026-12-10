@@ -1,0 +1,6 @@
+# Archived Output Guard policy (not used by the v1.1 decision engine).
+output_guard:
+  enabled: true
+  detect_pii: true
+  detect_secrets: true
+  detect_toxicity: true

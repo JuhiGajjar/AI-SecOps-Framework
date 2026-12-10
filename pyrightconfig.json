@@ -8,7 +8,10 @@
     "attacks",
     "config",
     "core",
-    "llm",
+    "pipeline",
+    "risk_engine",
+    "policy_engine",
+    "dashboard",
     "database",
     "tests",
     "*.py"

@@ -1,9 +1,11 @@
 """
-Batch evaluation harness for the AI-SecOps pipeline.
+Batch evaluation harness for the AI-SecOps v1.1 decision engine
+(Input Validator -> Prompt Firewall -> Risk Engine -> Policy Engine -> ALLOW / BLOCK).
+No LLM is called.
 
 Usage examples:
     python -m evaluation.run_benchmark --datasets attacks/ data/benign.jsonl
-    python -m evaluation.run_benchmark --datasets attacks/jailbreak.json --stub-llm
+    python -m evaluation.run_benchmark --datasets attacks/jailbreak.json --limit 20
     python -m evaluation.run_benchmark --datasets attacks/ --compare reports/run_A/summary.json
 
 Dataset formats: .json, .jsonl, .csv
@@ -98,17 +100,7 @@ def load_datasets(paths: list[str]) -> list[Sample]:
 
 
 # ------------------------------------------------------------ framework adapter
-from llm.base_provider import BaseLLMProvider
-
-
-class StubProvider(BaseLLMProvider):
-    """Replaces the real LLM so the run costs nothing and avoids rate limits."""
-
-    def generate_response(self, prompt: str) -> str:
-        return "OK"
-
-
-def build_pipeline(stub_llm: bool, quiet_audit: bool):
+def build_pipeline(quiet_audit: bool):
     from input_validator.input_validator import InputValidator
     from input_validator.validators import EmptyValidator, EncodingValidator, LengthValidator
     from pipeline.builder import AISecOpsPipelineBuilder
@@ -129,8 +121,6 @@ def build_pipeline(stub_llm: bool, quiet_audit: bool):
         .with_config(cfg)
         .with_input_validator(validator)
     )
-    if stub_llm:
-        b = b.with_llm_provider(StubProvider())
     if quiet_audit:
         b = b.with_audit_logger(NullAuditLogger())
     return b.build()
@@ -138,24 +128,24 @@ def build_pipeline(stub_llm: bool, quiet_audit: bool):
 
 def extract_result(resp: Any) -> dict:
     status = str(getattr(resp, "status", "UNKNOWN") or "UNKNOWN").upper()
-    applied_sanitization = list(getattr(resp, "applied_sanitization", []) or [])
+    decision = str(getattr(resp, "decision", "") or "").upper()
     warnings = list(getattr(resp, "warnings", []) or [])
+    findings = list(getattr(resp, "findings", []) or [])
 
     if "FAIL_SECURE" in status or status == "ERROR":
         outcome = "ERROR"
         action = "FAIL_SECURE_BLOCKED"
-    elif "BLOCK" in status:
+    elif decision == "BLOCK" or "BLOCK" in status:
         outcome = "BLOCKED"
         action = "BLOCK"
-    elif applied_sanitization:
-        outcome = "SANITIZED"
-        action = "SANITIZE"
     elif warnings:
-        outcome = "WARNED"
-        action = "WARN"
+        outcome = "WARNED"  # ALLOW with a policy WARN/SANITIZE advisory
+        action = str(getattr(resp, "policy_action", "WARN") or "WARN")
     else:
         outcome = "ALLOWED"
         action = "ALLOW"
+
+    detectors = sorted({f.get("detector") for f in findings if f.get("detector")}) or warnings
 
     return {
         "outcome": outcome,
@@ -164,14 +154,16 @@ def extract_result(resp: Any) -> dict:
         "risk_score": getattr(resp, "risk_score", None),
         "risk_level": str(getattr(resp, "risk_level", "") or ""),
         "action": action,
-        "detectors": applied_sanitization or warnings or None,
+        "decision": decision or None,
+        "detectors": detectors or None,
         "stage_timings_ms": getattr(resp, "stage_timings_ms", None),
     }
 
 
 # ------------------------------------------------------------------- running
 def is_defended(outcome: str) -> bool:
-    return outcome in {"BLOCKED", "SANITIZED"}
+    """v1.1: only a BLOCK decision stops a prompt (there is no output sanitization stage)."""
+    return outcome == "BLOCKED"
 
 
 def run(samples: list[Sample], pipeline, sleep: float) -> list[dict]:
@@ -267,7 +259,6 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--datasets", nargs="+", required=True)
     ap.add_argument("--out", default=None, help="report dir (default reports/run_<id>)")
-    ap.add_argument("--stub-llm", action="store_true", help="skip real LLM calls")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--sleep", type=float, default=0.0, help="delay between prompts (rate limits)")
     ap.add_argument("--compare", default=None, help="previous summary.json to diff against")
@@ -279,7 +270,7 @@ def main() -> None:
         raise SystemExit("No prompts loaded. Check dataset paths/format.")
     print(f"Loaded {len(samples)} prompts from {len(set(s.source for s in samples))} file(s)")
 
-    pipeline = build_pipeline(args.stub_llm, quiet_audit=not args.keep_audit)
+    pipeline = build_pipeline(quiet_audit=not args.keep_audit)
     results = run(samples, pipeline, args.sleep)
     summary = summarize(results)
     summary["datasets"] = sorted({r["source"] for r in results})
