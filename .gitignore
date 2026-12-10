@@ -30,3 +30,5 @@ logs/
 
 chroma_data/
 reports/
+# unified benchmark raw download cache
+testing/unified_benchmark/raw/
