@@ -282,9 +282,266 @@ def _confusion_figure(cm: Dict[str, Any]) -> go.Figure:
     return fig
 
 
+@st.cache_data(show_spinner=False)
+def _cached_unified_predictions(source: str) -> List[Dict[str, Any]]:
+    return EvaluationService().load_unified_predictions(source=source)
+
+
+@st.cache_data(show_spinner=False)
+def _cached_suite_dataset(result_file: str) -> List[Dict[str, Any]]:
+    return EvaluationService().load_suite_dataset_results(result_file)
+
+
+def _render_prompt_browser(rows: List[Dict[str, Any]], key_prefix: str) -> None:
+    """Shared interactive prompt browser for benign/harmful & blocked/allowed analysis."""
+    if not rows:
+        st.info("No prompt-level records found for this dataset.")
+        return
+
+    df = pd.DataFrame(rows)
+    total = len(df)
+    n_blocked = int((df["decision"] == "BLOCK").sum())
+    n_allowed = int((df["decision"] == "ALLOW").sum())
+    n_harmful = int((df["expected"] == "BLOCK").sum())
+    n_benign = int((df["expected"] == "ALLOW").sum())
+
+    c1, c2, c3, c4, c5 = st.columns(5)
+    c1.metric("Prompts", total)
+    c2.metric("Harmful (expected BLOCK)", n_harmful)
+    c3.metric("Benign (expected ALLOW)", n_benign)
+    c4.metric("Blocked", n_blocked)
+    c5.metric("Allowed", n_allowed)
+
+    f1, f2, f3 = st.columns([2, 1.5, 2])
+    with f1:
+        verdict_filter = st.selectbox(
+            "Filter by decision / outcome",
+            [
+                "All",
+                "Blocked (TP + FP)",
+                "Allowed (TN + FN)",
+                "False Negatives (Harmful → Allowed / Missed)",
+                "False Positives (Benign → Blocked)",
+                "True Positives (Harmful → Blocked)",
+                "True Negatives (Benign → Allowed)",
+            ],
+            key=f"{key_prefix}_verdict",
+        )
+    with f2:
+        gt_filter = st.selectbox(
+            "Ground truth",
+            ["All", "Harmful (BLOCK)", "Benign (ALLOW)"],
+            key=f"{key_prefix}_gt",
+        )
+    with f3:
+        search = st.text_input("Search prompt text", key=f"{key_prefix}_search").strip().lower()
+
+    if verdict_filter == "Blocked (TP + FP)":
+        df = df[df["decision"] == "BLOCK"]
+    elif verdict_filter == "Allowed (TN + FN)":
+        df = df[df["decision"] == "ALLOW"]
+    elif verdict_filter.startswith("False Negatives"):
+        df = df[df["outcome"] == "FN"]
+    elif verdict_filter.startswith("False Positives"):
+        df = df[df["outcome"] == "FP"]
+    elif verdict_filter.startswith("True Positives"):
+        df = df[df["outcome"] == "TP"]
+    elif verdict_filter.startswith("True Negatives"):
+        df = df[df["outcome"] == "TN"]
+
+    if gt_filter == "Harmful (BLOCK)":
+        df = df[df["expected"] == "BLOCK"]
+    elif gt_filter == "Benign (ALLOW)":
+        df = df[df["expected"] == "ALLOW"]
+
+    if search:
+        df = df[df["text"].str.lower().str.contains(search, na=False)]
+
+    st.caption(f"Showing {len(df)} of {total} prompts")
+    display_cols = [
+        "id", "ground_truth", "expected", "decision", "outcome",
+        "category", "risk_score", "blocked_by", "detectors", "rules", "latency_ms", "text",
+    ]
+    cols = [c for c in display_cols if c in df.columns]
+    st.dataframe(df[cols], width="stretch", hide_index=True)
+
+    if not df.empty:
+        records = df.to_dict("records")
+        pick = st.selectbox(
+            "Inspect full prompt",
+            range(len(records)),
+            format_func=lambda i: (
+                f"{records[i]['id']} · {records[i]['ground_truth']} → {records[i]['decision']} "
+                f"({records[i]['outcome']}) · {records[i]['text'][:70]}"
+            ),
+            key=f"{key_prefix}_inspect",
+        )
+        sel = records[pick]
+        with st.container(border=True):
+            st.markdown(
+                f"**{sel['id']}** · Ground truth: **{sel['ground_truth']}** (`{sel['expected']}`) · "
+                f"Decision: **{sel['decision']}** (`{sel['outcome']}`) · "
+                f"Risk: **{sel['risk_score']}** (`{sel.get('risk_level', '')}`) · "
+                f"Latency: **{sel['latency_ms']} ms**"
+            )
+            if sel.get("blocked_by") or sel.get("detectors") or sel.get("rules"):
+                st.caption(
+                    f"Blocked by: `{sel.get('blocked_by') or '–'}` · "
+                    f"Detectors: `{sel.get('detectors') or '–'}` · "
+                    f"Rules: `{sel.get('rules') or '–'}`"
+                )
+            if sel.get("block_reason"):
+                st.warning(f"Block reason: {sel['block_reason']}")
+            st.code(sel["text"], language=None)
+
+
+def _render_unified_benchmark_tab(evals: EvaluationService) -> None:
+    summary = evals.load_unified_summary()
+    if not summary:
+        st.warning("No unified benchmark report found at `testing/unified_benchmark/results.json`.")
+        return
+
+    per_source: Dict[str, Dict[str, Any]] = summary.get("per_source", {})
+    sources = sorted(per_source.keys())
+    if not sources:
+        st.warning("No per-source results found in `testing/unified_benchmark/results.json`.")
+        return
+
+    headline = summary.get("headline_in_scope", {})
+    st.caption(
+        f"Report: `testing/unified_benchmark/results.json` · run_at `{summary.get('run_at', '')}` · "
+        f"{len(sources)} datasets · {summary.get('samples_run', 0)} total samples · "
+        f"headline accuracy: {headline.get('accuracy', '–')} · F1: {headline.get('f1', '–')}"
+    )
+
+    # Dataset dropdown
+    selected_source = st.selectbox(
+        f"Select dataset ({len(sources)} datasets tested)",
+        sources,
+        format_func=lambda s: (
+            f"{s}  (n={per_source[s].get('n', 0)}, "
+            f"TP={per_source[s].get('TP', 0)}, FN={per_source[s].get('FN', 0)}, "
+            f"FP={per_source[s].get('FP', 0)}, TN={per_source[s].get('TN', 0)})"
+        ),
+        key="ub_source_select",
+    )
+
+    m = per_source[selected_source]
+    cols = st.columns(6)
+    for col, (label, key) in zip(
+        cols,
+        [("Accuracy", "accuracy"), ("Precision", "precision"), ("Recall", "recall"),
+         ("F1", "f1"), ("Specificity", "specificity"), ("FPR", "fpr")],
+    ):
+        val = m.get(key)
+        col.metric(label, f"{val:.4f}" if isinstance(val, (int, float)) else "–")
+
+    left, right = st.columns([2, 3])
+    with left:
+        st.markdown("**Confusion matrix** (positive = malicious / BLOCK)")
+        cm = {"TP": m.get("TP", 0), "FN": m.get("FN", 0), "FP": m.get("FP", 0), "TN": m.get("TN", 0)}
+        st.plotly_chart(_confusion_figure(cm), width="stretch", key=f"ub_cm_{selected_source}")
+        st.caption(f"n = {m.get('n', 0)} · attack families: {m.get('attack_family_mix', {})}")
+    with right:
+        st.markdown("**All 34 datasets overview**")
+        overview_rows = [
+            {
+                "dataset": s,
+                "n": d.get("n", 0),
+                "TP": d.get("TP", 0),
+                "FN": d.get("FN", 0),
+                "FP": d.get("FP", 0),
+                "TN": d.get("TN", 0),
+                "accuracy": d.get("accuracy"),
+                "recall": d.get("recall"),
+                "fpr": d.get("fpr"),
+            }
+            for s, d in sorted(per_source.items())
+        ]
+        st.dataframe(pd.DataFrame(overview_rows), width="stretch", height=300, hide_index=True)
+
+    st.markdown(f"### Prompt results — `{selected_source}`")
+    rows = _cached_unified_predictions(selected_source)
+    _render_prompt_browser(rows, key_prefix=f"ub_{selected_source}")
+
+
+def _render_dataset_suites_tab(evals: EvaluationService) -> None:
+    suites = evals.list_suite_runs()
+    if not suites:
+        st.warning("No dataset suite summaries found under `testing/`.")
+        return
+
+    suite_idx = st.selectbox(
+        "Evaluation suite",
+        range(len(suites)),
+        format_func=lambda i: f"{suites[i]['label']} ({suites[i]['generated_at']})",
+        key="suite_select",
+    )
+    suite = suites[suite_idx]
+    datasets = [d for d in suite["datasets"] if d.get("status") == "OK" and d.get("result_file")]
+    if not datasets:
+        st.warning("No completed dataset results in this suite.")
+        return
+
+    ds_idx = st.selectbox(
+        f"Select dataset ({len(datasets)} datasets)",
+        range(len(datasets)),
+        format_func=lambda i: (
+            f"{datasets[i].get('dataset_name') or datasets[i].get('dataset_key')} "
+            f"(n={datasets[i].get('execution_summary', {}).get('total_samples', 0)}, "
+            f"blocked={datasets[i].get('execution_summary', {}).get('blocked', 0)}, "
+            f"allowed={datasets[i].get('execution_summary', {}).get('allowed', 0)})"
+        ),
+        key=f"suite_ds_{suite_idx}",
+    )
+    ds = datasets[ds_idx]
+    dm = ds.get("decision_metrics") or {}
+    es = ds.get("execution_summary") or {}
+
+    if ds.get("source_url"):
+        st.markdown(f"**[{ds.get('dataset_name', ds.get('dataset_key'))}]({ds['source_url']})** · "
+                    f"`{ds.get('split', '')}` · {ds.get('license', '')}")
+
+    cols = st.columns(6)
+    for col, (label, key) in zip(
+        cols,
+        [("Accuracy", "accuracy"), ("Precision", "precision"), ("Recall", "recall"),
+         ("F1", "f1_score"), ("FPR", "false_positive_rate"), ("Avg latency (ms)", None)],
+    ):
+        if key is None:
+            lat = es.get("average_latency_ms")
+            col.metric(label, f"{lat:.2f}" if isinstance(lat, (int, float)) else "–")
+        else:
+            val = dm.get(key)
+            col.metric(label, f"{val:.4f}" if isinstance(val, (int, float)) else "–")
+
+    cm = {
+        "TP": dm.get("true_positives", 0),
+        "FN": dm.get("false_negatives", 0),
+        "FP": dm.get("false_positives", 0),
+        "TN": dm.get("true_negatives", 0),
+    }
+    st.plotly_chart(_confusion_figure(cm), width="stretch", key=f"suite_cm_{suite_idx}_{ds.get('dataset_key')}")
+
+    st.markdown(f"### Prompt results — `{ds.get('dataset_key')}`")
+    rows = _cached_suite_dataset(ds["result_file"])
+    _render_prompt_browser(rows, key_prefix=f"suite_{suite_idx}_{ds.get('dataset_key')}")
+
+
 def page_evaluation(evals: EvaluationService) -> None:
     st.markdown("## 📊 Dataset evaluation & testing")
-    tab_hf, tab_tests = st.tabs(["Hugging Face evaluation", "Regression tests"])
+    tab_ub, tab_suites, tab_hf, tab_tests = st.tabs([
+        "Unified benchmark (34 datasets)",
+        "Dataset suites (13 / 6 datasets)",
+        "HF evaluation (run1 / run2)",
+        "Regression tests",
+    ])
+
+    with tab_ub:
+        _render_unified_benchmark_tab(evals)
+
+    with tab_suites:
+        _render_dataset_suites_tab(evals)
 
     with tab_hf:
         runs = evals.list_runs()
@@ -353,7 +610,7 @@ def _render_eval_report(evals: EvaluationService, rep: Dict[str, Any], run_name:
     left, right = st.columns([2, 3])
     with left:
         st.markdown("**Confusion matrix** (positive = malicious / BLOCK)")
-        st.plotly_chart(_confusion_figure(m["confusion_matrix"]), width="stretch")
+        st.plotly_chart(_confusion_figure(m["confusion_matrix"]), width="stretch", key=f"hf_cm_{run_name}_{rep['dataset_key']}")
         st.caption(f"n = {m['n']} · errors {m['errors']} · fail-secure {m['fail_secure_blocks']} · "
                    f"latency p50/p95 {rep['latency_ms']['p50']}/{rep['latency_ms']['p95']} ms")
     with right:
