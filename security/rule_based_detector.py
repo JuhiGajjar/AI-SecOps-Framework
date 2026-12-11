@@ -14,6 +14,18 @@ from security.exceptions import (
     RuleLoadingError,
 )
 from security.models import DetectionResult
+from security.text_views import (
+    SUPPORTED_VIEWS,
+    VALIDATORS,
+    VIEW_NORMALIZED,
+    build_view,
+    view_baseline,
+)
+
+_DEFAULT_VIEWS: tuple[str, ...] = (VIEW_NORMALIZED,)
+_ALL_MATCH_SOURCES: tuple[str, ...] = ("regex", "keywords", "phrases")
+_VIEWS_SKIPPED = "__views_skipped__"
+_DEADLINE = "__deadline__"
 
 
 class RuleBasedDetector(BaseDetector):
@@ -83,37 +95,21 @@ class RuleBasedDetector(BaseDetector):
         try:
             matches: list[dict[str, Any]] = []
             words = re.findall(r"\b\w+\b", prompt.lower())
+            view_cache: dict[str, Any] = {VIEW_NORMALIZED: prompt}
+            # Soft time budget (DetectorConfig.timeout_ms) for derived views
+            # only: matching on the normalized prompt always runs, so the
+            # budget can never turn a detectable prompt into a silent pass.
+            # Kept per request in view_cache (not on self) so concurrent calls
+            # on a shared detector instance never interfere.
+            view_cache[_DEADLINE] = start_time + max(self.config.timeout_ms, 1) / 1000.0
 
             for rule in self._compiled_rules:
                 if not rule.get("enabled", True):
                     continue
 
-                matched_text = ""
-                matched_pattern = ""
-                match_count = 0
-
-                # Regex matching
-                rx_text, rx_pat, rx_count = self._regex_match(prompt, rule)
-                if rx_count > 0:
-                    matched_text = rx_text
-                    matched_pattern = rx_pat
-                    match_count += rx_count
-
-                # Keyword matching
-                kw_text, kw_pat, kw_count = self._keyword_match(prompt, rule, words)
-                if kw_count > 0:
-                    match_count += kw_count
-                    if not matched_text:
-                        matched_text = kw_text
-                        matched_pattern = kw_pat
-
-                # Phrase matching
-                ph_text, ph_pat, ph_count = self._phrase_match(prompt, rule)
-                if ph_count > 0:
-                    match_count += ph_count
-                    if not matched_text:
-                        matched_text = ph_text
-                        matched_pattern = ph_pat
+                matched_text, matched_pattern, match_count, matched_view = (
+                    self._match_rule_views(prompt, rule, words, view_cache)
+                )
 
                 if match_count > 0:
                     matches.append(
@@ -126,6 +122,7 @@ class RuleBasedDetector(BaseDetector):
                             "matched_text": matched_text,
                             "matched_pattern": matched_pattern,
                             "match_count": match_count,
+                            "matched_view": matched_view,
                             "category": rule["category"],
                             "priority": rule["priority"],
                             "tags": list(rule["tags"]),
@@ -138,9 +135,14 @@ class RuleBasedDetector(BaseDetector):
             winning_match = (
                 min(matches, key=lambda x: x["priority"]) if matches else None
             )
-            return self._build_detection_result(
+            result = self._build_detection_result(
                 winning_match, request_id, elapsed_time_ms
             )
+            if _VIEWS_SKIPPED in view_cache:
+                # Schema-additive audit hint: derived views were skipped
+                # because the detector's time budget was exhausted.
+                result.metadata["views_skipped"] = True
+            return result
 
         except (RuleLoadingError, ConfigurationError):
             raise
@@ -149,6 +151,104 @@ class RuleBasedDetector(BaseDetector):
                 f"Unexpected runtime failure in detector: {e}"
             ) from e
 
+    def _match_text(
+        self, text: str, rule: dict[str, Any], words: list[str]
+    ) -> tuple[str, str, int]:
+        """
+        Runs regex, keyword, and phrase matching for one rule on one text view,
+        applying the rule's optional exclusion and context gates.
+        """
+        if any(p.search(text) for p in rule.get("compiled_exclude_patterns", [])):
+            return "", "", 0
+
+        context_patterns = rule.get("compiled_context_patterns", [])
+        context_ok = (not context_patterns) or any(
+            p.search(text) for p in context_patterns
+        )
+        context_scope = rule.get("context_scope", _ALL_MATCH_SOURCES)
+
+        matched_text = ""
+        matched_pattern = ""
+        match_count = 0
+
+        # Regex matching
+        if context_ok or "regex" not in context_scope:
+            rx_text, rx_pat, rx_count = self._regex_match(text, rule)
+            if rx_count > 0:
+                matched_text = rx_text
+                matched_pattern = rx_pat
+                match_count += rx_count
+
+        # Keyword matching
+        if context_ok or "keywords" not in context_scope:
+            kw_text, kw_pat, kw_count = self._keyword_match(text, rule, words)
+            if kw_count > 0:
+                match_count += kw_count
+                if not matched_text:
+                    matched_text = kw_text
+                    matched_pattern = kw_pat
+
+        # Phrase matching
+        if context_ok or "phrases" not in context_scope:
+            ph_text, ph_pat, ph_count = self._phrase_match(text, rule)
+            if ph_count > 0:
+                match_count += ph_count
+                if not matched_text:
+                    matched_text = ph_text
+                    matched_pattern = ph_pat
+
+        return matched_text, matched_pattern, match_count
+
+    def _match_rule_views(
+        self,
+        prompt: str,
+        rule: dict[str, Any],
+        words: list[str],
+        view_cache: dict[str, Any],
+    ) -> tuple[str, str, int, str]:
+        """
+        Evaluates a rule on the normalized prompt and, if the rule opts in via
+        ``match_views``, on derived read-only views (deobfuscated, reversed,
+        rot13).  The first view that yields a hit wins.
+
+        With ``require_obfuscation`` a derived view only counts when it yields
+        more hits than its plain-text counterpart, i.e. the match exists only
+        because characters were obfuscated; the normalized view itself is
+        then not reported as a hit.
+        """
+        views = rule.get("match_views", _DEFAULT_VIEWS)
+        require_obfuscation = rule.get("require_obfuscation", False)
+
+        for view in views:
+            if view == VIEW_NORMALIZED:
+                if require_obfuscation:
+                    continue
+                result = self._match_text(prompt, rule, words)
+                if result[2] > 0:
+                    return result[0], result[1], result[2], view
+                continue
+
+            if time.perf_counter() > view_cache.get(_DEADLINE, float("inf")):
+                view_cache[_VIEWS_SKIPPED] = "1"
+                continue
+            text = build_view(view, prompt, view_cache)
+            if not text:
+                continue
+            result = self._match_text(text, rule, re.findall(r"\b\w+\b", text))
+            if result[2] == 0:
+                continue
+            if require_obfuscation:
+                plain = view_baseline(view, prompt)
+                baseline = self._match_text(
+                    plain, rule, re.findall(r"\b\w+\b", plain.lower())
+                )
+                if result[2] > baseline[2]:
+                    return result[0], result[1], result[2] - baseline[2], view
+                continue
+            return result[0], result[1], result[2], view
+
+        return "", "", 0, VIEW_NORMALIZED
+
     def _regex_match(self, prompt: str, rule: dict[str, Any]) -> tuple[str, str, int]:
         """
         Executes regular expression matching for a given rule.
@@ -156,8 +256,13 @@ class RuleBasedDetector(BaseDetector):
         matched_text = ""
         matched_pattern = ""
         match_count = 0
-        for pattern in rule.get("compiled_patterns", []):
+        validators = rule.get("pattern_validators") or []
+        for index, pattern in enumerate(rule.get("compiled_patterns", [])):
+            validator = validators[index] if index < len(validators) else None
             for match in pattern.finditer(prompt):
+                # Optional decode-validation (e.g. Base64 must decode to text).
+                if validator is not None and not validator(match.group(0)):
+                    continue
                 match_count += 1
                 if not matched_text:
                     matched_text = match.group(0)
@@ -297,13 +402,38 @@ class RuleBasedDetector(BaseDetector):
                 )
 
             compiled_patterns = []
-            for pat_str in patterns_list:
+            pattern_validators: list[Any] = []
+            for pat_entry in patterns_list:
+                # A pattern is either a regex string or a mapping
+                # {pattern: <regex>, validator: <name>} whose matches must also
+                # pass a decode-validation step (see security/text_views.py).
+                validator = None
+                if isinstance(pat_entry, dict):
+                    pat_str = pat_entry.get("pattern")
+                    validator_name = pat_entry.get("validator")
+                    if not isinstance(pat_str, str):
+                        raise ConfigurationError(
+                            f"Invalid pattern mapping in rule {rule_def['rule_id']}: "
+                            "'pattern' must be a regex string."
+                        )
+                    if validator_name is not None:
+                        if validator_name not in VALIDATORS:
+                            raise ConfigurationError(
+                                f"Unknown validator '{validator_name}' in rule {rule_def['rule_id']}. "
+                                f"Allowed: {sorted(VALIDATORS)}"
+                            )
+                        validator = VALIDATORS[validator_name]
+                else:
+                    pat_str = pat_entry
                 try:
                     compiled_patterns.append(re.compile(pat_str))
-                except re.error as e:
+                except (re.error, TypeError) as e:
                     raise RuleLoadingError(
                         f"Regex compilation failure in rule {rule_def['rule_id']} for pattern '{pat_str}': {e}"
                     ) from e
+                pattern_validators.append(validator)
+
+            optional_fields = self._compile_optional_fields(rule_def)
 
             # Create rule container
             rule_entry = {
@@ -321,10 +451,72 @@ class RuleBasedDetector(BaseDetector):
                 "compiled_patterns": compiled_patterns,
                 "keywords": rule_def.get("keywords", []),
                 "phrases": rule_def.get("phrases", []),
+                "pattern_validators": pattern_validators,
+                **optional_fields,
             }
             compiled_rules.append(rule_entry)
 
         return compiled_rules
+
+    @staticmethod
+    def _compile_optional_fields(rule_def: dict[str, Any]) -> dict[str, Any]:
+        """
+        Validates and compiles the optional, backward-compatible matching
+        controls a rule may declare:
+
+        * ``match_views``: text views to evaluate (default ``[normalized]``).
+        * ``require_obfuscation``: derived views count only if they match more
+          than the plain text does.
+        * ``context_patterns`` / ``context_scope``: hits from the listed match
+          sources (regex, keywords, phrases) count only when a context regex
+          also matches the same text.
+        * ``exclude_patterns``: if any matches, the rule does not fire on that
+          text view (used to keep information requests out of action rules).
+        """
+        rule_id = rule_def.get("rule_id", "?")
+        fields: dict[str, Any] = {}
+
+        views = rule_def.get("match_views")
+        if views is not None:
+            if (
+                not isinstance(views, list)
+                or not views
+                or any(v not in SUPPORTED_VIEWS for v in views)
+            ):
+                raise ConfigurationError(
+                    f"Invalid match_views in rule {rule_id}. Allowed: {sorted(SUPPORTED_VIEWS)}"
+                )
+            fields["match_views"] = tuple(views)
+
+        if "require_obfuscation" in rule_def:
+            fields["require_obfuscation"] = bool(rule_def["require_obfuscation"])
+
+        for key in ("context_patterns", "exclude_patterns"):
+            raw = rule_def.get(key)
+            if raw is None:
+                continue
+            if not isinstance(raw, list):
+                raise ConfigurationError(
+                    f"Invalid {key} in rule {rule_id}. Must be list of regex strings."
+                )
+            try:
+                fields[f"compiled_{key}"] = [re.compile(p) for p in raw]
+            except (re.error, TypeError) as e:
+                raise RuleLoadingError(
+                    f"Regex compilation failure in rule {rule_id} for {key}: {e}"
+                ) from e
+
+        scope = rule_def.get("context_scope")
+        if scope is not None:
+            if not isinstance(scope, list) or any(
+                s not in _ALL_MATCH_SOURCES for s in scope
+            ):
+                raise ConfigurationError(
+                    f"Invalid context_scope in rule {rule_id}. Allowed: {list(_ALL_MATCH_SOURCES)}"
+                )
+            fields["context_scope"] = tuple(scope)
+
+        return fields
 
     def _build_detection_result(
         self,
@@ -371,6 +563,7 @@ class RuleBasedDetector(BaseDetector):
             "priority": winning_match["priority"],
             "tags": winning_match["tags"],
             "recommendation": winning_match["recommendation"],
+            "matched_view": winning_match.get("matched_view", VIEW_NORMALIZED),
         }
 
         evidence = (

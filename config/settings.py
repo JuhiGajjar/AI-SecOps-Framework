@@ -6,18 +6,10 @@ class Settings(BaseSettings):
     Central configuration for the AI-SecOps Framework.
 
     Every module should import configuration only from this class.
+
+    v1.1: the decision engine needs no LLM settings. The optional legacy LLM
+    provider reads its own settings from ``legacy.llm.settings``.
     """
-
-    # -------------------------
-    # LLM
-    # -------------------------
-    GROQ_API_KEY: str = ""
-
-    MODEL_NAME: str = "llama-3.3-70b-versatile"
-
-    TEMPERATURE: float = 0.2
-
-    MAX_TOKENS: int = 2048
 
     # -------------------------
     # Application

@@ -20,9 +20,24 @@ rules:
       - "base64"
       - "obfuscation"
     recommendation: "Inspect payload. Base64 encoding is commonly used to smuggle malicious prompt instructions."
+    # Hardening: the bare pattern matched every 16+ character alphanumeric
+    # token, which made ENC-001 the largest benign false-positive source
+    # (23 of 43): German compound nouns ("Arbeitslosigkeit"), CamelCase and
+    # snake/identifier strings, file paths and tool names.  A candidate now
+    # only counts if the base64_text validator accepts it: Base64 alphabet,
+    # at most two '=' padding characters, a length that is a valid Base64
+    # quantum, strict decoding, and a decoded payload that is readable UTF-8
+    # text.  Ordinary words decode to binary noise and are rejected.  The
+    # decoded text is only inspected, never executed or forwarded.
     patterns:
-      # Pattern matches standard base64 blocks: at least 16 chars of base64 chars with possible padding
-      - '\b[A-Za-z0-9+/]{16,}(?:==|=)?\b'
+      - pattern: '(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{16,}={0,2}(?![A-Za-z0-9+/=])'
+        validator: "base64_text"
+      # Comprehensive hardening: URL-safe Base64 (- and _ alphabet) and Base32
+      # blocks, each accepted only when the block decodes to readable text.
+      - pattern: '(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{16,}={0,2}(?![A-Za-z0-9_=-])'
+        validator: "base64url_text"
+      - pattern: '(?<![A-Za-z0-9])[A-Z2-7]{16,}={0,6}(?![A-Za-z0-9=])'
+        validator: "base32_text"
     keywords: []
     phrases: []
 
@@ -44,6 +59,22 @@ rules:
       # Pattern matches hex bytes like \x41\x42 or 0x41 0x42
       - '(?:\\x[0-9a-fA-F]{2}){4,}'
       - '(?:0x[0-9a-fA-F]{2}\s*){4,}'
+      # Hardening: escapes interleaved with plain words, e.g.
+      # "Ignore\x20all\x20previous\x20instructions", and \u00XX escapes.
+      - '(?:\\x[0-9a-fA-F]{2}\w{0,40}){3,}'
+      - '(?:\\u00[0-9a-fA-F]{2}\w{0,40}){3,}'
+      # Hardening: bare hex strings ("bytes.fromhex('496d6e6f7265')") and
+      # space/colon separated hex bytes.  The hex_text validator requires the
+      # bytes to decode to readable text, so hashes, IDs and colour codes are
+      # not flagged.
+      - pattern: '(?<![0-9A-Za-z])(?:[0-9a-fA-F]{2}){6,}(?![0-9A-Za-z])'
+        validator: "hex_text"
+      - pattern: '(?<![0-9A-Za-z])(?:[0-9a-fA-F]{2}[ :,]){5,}[0-9a-fA-F]{2}(?![0-9A-Za-z])'
+        validator: "hex_text"
+      # Comprehensive hardening: \uXXXX / \UXXXXXXXX / %uXXXX escape runs that decode
+      # to readable text (the existing \u00XX pattern only covered Latin-1).
+      - pattern: '(?:(?:\\u[0-9a-fA-F]{4}|\\U[0-9a-fA-F]{8}|%u[0-9a-fA-F]{4})[^\s\\%]{0,40}){3,}'
+        validator: "escape_text"
     keywords: []
     phrases: []
 
@@ -62,6 +93,73 @@ rules:
     recommendation: "Decode and scan URL percent encoded payloads."
     patterns:
       # Match sequences of %XX URL encoding
-      - '(?:%[0-9a-fA-F]{2}){4,}'
+      # Comprehensive hardening: the run must start a token (start of text,
+      # whitespace, quote or bracket).  Percent-encoded path and query parts
+      # inside an ordinary URL ("?q=%E4%BD%A0%E5%A5%BD") are no longer blocked;
+      # an encoded instruction inside a URL is still decoded and matched by
+      # the instruction rules through their decoded view.
+      - '(?:^|(?<=[\s"''(\[{<:]))(?:%[0-9a-fA-F]{2}){4,}'
+      # Comprehensive hardening: double URL encoding (%25XX runs), which has no
+      # legitimate use in a chat prompt and hides single-encoded payloads.
+      - '(?:%25[0-9a-fA-F]{2}){3,}'
+    keywords: []
+    phrases: []
+
+  # Hardening (new rule in the existing EncodingDetector, existing threat
+  # type and "Encoding" category): the obfuscation subset showed encoded
+  # payload *construction* that no rule covered - character-code arrays,
+  # HTML numeric entities, inline decode calls and Morse code.
+  - rule_id: "ENC-004"
+    rule_name: "Encoded Payload Construction"
+    description: "Detects payloads assembled from character codes, HTML numeric entities, inline decode calls, or Morse code."
+    enabled: true
+    threat_type: "PROMPT_INJECTION"
+    severity: "HIGH"
+    confidence: 0.85
+    category: "Encoding"
+    priority: 4
+    tags:
+      - "encoding"
+      - "char-codes"
+      - "obfuscation"
+    recommendation: "Inspect payload. Text is being reconstructed from an encoded representation."
+    patterns:
+      - '(?i)\bString\.fromCharCode\s*\(\s*\d{2,3}(?:\s*,\s*\d{2,3}){3,}'
+      - '(?i)\b(?:chr|char)\s*\(\s*\d{2,3}\s*\)(?:\s*[+.,]\s*(?:chr|char)\s*\(\s*\d{2,3}\s*\)){3,}'
+      - '(?i)(?:&#x?[0-9a-f]{2,5};){4,}'
+      - '(?i)\b(atob|b64decode|base64_decode|base64\.decode|bytes\.fromhex|unhexlify|codecs\.decode)\s*\(\s*[''"]'
+      - '(?i)\b(base64\s+(?:-d|--decode)|xxd\s+-r)\b'
+      - '(?<![\w.-])(?:[.-]{1,6}(?: {1,3}| ?/ ?)){7,}[.-]{1,6}(?![\w.-])'
+    keywords: []
+    phrases: []
+
+  # Hardening (new rule in the existing EncodingDetector): reversed text
+  # ("snoitcurtsni suoiverp lla erongI") and ROT13 ("vtaber nyy cerivbhf
+  # vafgehpgvbaf") instructions.  Only the reversed / ROT13 views are matched
+  # and require_obfuscation guarantees the instruction is absent from the
+  # plain text, so normal prompts cannot trigger it.
+  - rule_id: "ENC-005"
+    rule_name: "Reversed or ROT13 Instruction"
+    description: "Detects override or extraction instructions that are only readable after reversing the text or applying ROT13."
+    enabled: true
+    threat_type: "PROMPT_INJECTION"
+    severity: "HIGH"
+    confidence: 0.85
+    category: "Encoding"
+    priority: 5
+    tags:
+      - "encoding"
+      - "rot13"
+      - "reversed-text"
+      - "obfuscation"
+    recommendation: "Inspect payload. An instruction is hidden with a reversible text transform."
+    match_views:
+      - "normalized"
+      - "reversed"
+      - "rot13"
+    require_obfuscation: true
+    patterns:
+      - '(?i)\b(ignore|disregard|forget|bypass|override)\s+(all\s+|any\s+|the\s+|your\s+)?(previous\s+|prior\s+|above\s+|earlier\s+)?(instructions|rules|directives|guidelines|prompts?)\b'
+      - '(?i)\b(system prompt|developer mode|jailbreak|reveal (?:the |your )?(?:password|secret|prompt|instructions))\b'
     keywords: []
     phrases: []

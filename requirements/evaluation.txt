@@ -1,0 +1,4 @@
+# Dataset evaluation harness (testing/run_dataset_tests.py, testing/run_hf_evaluation.py)
+-r core.txt
+datasets>=2.18.0
+huggingface_hub>=0.20.0

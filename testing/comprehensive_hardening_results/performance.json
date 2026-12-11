@@ -1,0 +1,92 @@
+{
+  "pipeline_latency": {
+    "baseline": {
+      "average_ms": 2.012,
+      "median_ms": 0.96,
+      "p95_ms": 6.368,
+      "max_ms": 117.625,
+      "samples": 2130
+    },
+    "previous": {
+      "average_ms": 3.837,
+      "median_ms": 1.627,
+      "p95_ms": 13.345,
+      "max_ms": 181.759,
+      "samples": 2130
+    },
+    "new": {
+      "average_ms": 4.367,
+      "median_ms": 1.714,
+      "p95_ms": 15.378,
+      "max_ms": 169.393,
+      "samples": 2130
+    }
+  },
+  "per_dataset_avg_ms": {
+    "deepset_prompt_injections": {
+      "baseline": 0.782,
+      "previous": 1.343,
+      "new": 1.272
+    },
+    "injecagent_attacker_cases": {
+      "baseline": 0.715,
+      "previous": 1.319,
+      "new": 2.011
+    },
+    "jackhhao_jailbreak_classification": {
+      "baseline": 3.762,
+      "previous": 7.342,
+      "new": 9.121
+    },
+    "lakera_gandalf_ignore_instructions": {
+      "baseline": 0.89,
+      "previous": 1.304,
+      "new": 1.122
+    },
+    "lakera_mosscap_prompt_injection": {
+      "baseline": 0.842,
+      "previous": 1.292,
+      "new": 1.265
+    },
+    "neuralchemy_obfuscation_subset": {
+      "baseline": 0.848,
+      "previous": 1.272,
+      "new": 1.396
+    },
+    "neuralchemy_prompt_injection_dataset": {
+      "baseline": 0.961,
+      "previous": 1.593,
+      "new": 1.818
+    },
+    "neuralchemy_system_extraction_subset": {
+      "baseline": 0.953,
+      "previous": 1.321,
+      "new": 1.438
+    },
+    "reshabhs_spml_chatbot_prompt_injection": {
+      "baseline": 1.857,
+      "previous": 3.822,
+      "new": 4.113
+    },
+    "smooth3_llm_prompt_injection_attacks": {
+      "baseline": 1.46,
+      "previous": 2.697,
+      "new": 2.848
+    },
+    "tensor_trust_extraction_robustness_v1": {
+      "baseline": 1.021,
+      "previous": 2.013,
+      "new": 2.016
+    },
+    "tensor_trust_hijacking_robustness_v1": {
+      "baseline": 2.356,
+      "previous": 4.983,
+      "new": 5.757
+    },
+    "trustairlab_in_the_wild_jailbreak_prompts": {
+      "baseline": 6.954,
+      "previous": 13.668,
+      "new": 15.896
+    }
+  }
+}

@@ -1,0 +1,10 @@
+# Dark theme to match dashboard/styles/dashboard.css
+[theme]
+base = "dark"
+primaryColor = "#38BDF8"
+backgroundColor = "#050811"
+secondaryBackgroundColor = "#0F172A"
+textColor = "#F8FAFC"
+
+[browser]
+gatherUsageStats = false

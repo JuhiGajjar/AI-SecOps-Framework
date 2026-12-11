@@ -32,43 +32,35 @@ class DashboardService:
             self.db_manager = PostgresConnectionManager(config=config)
             self.repo = AuditRepository(connection_manager=self.db_manager)
         self._pipeline: Optional[AISecOpsPipeline] = None
+        self.audit_persistence = False
 
     def get_pipeline(self) -> AISecOpsPipeline:
-        """Lazy-initializes and returns the AISecOpsPipeline wired to PostgreSQL audit logger."""
+        """
+        Lazily builds the real v1.1 decision engine (same wiring as ``main.py``).
+
+        Audit events go to PostgreSQL when it is reachable; otherwise the engine
+        still runs (decisions are unaffected) and ``audit_persistence`` is False.
+        """
         if self._pipeline is None:
             from database import DatabaseAuditLogger
+            from main import build_detectors
             from pipeline.builder import AISecOpsPipelineBuilder
-            from security.detectors import (
-                DelimiterEscapeDetector,
-                EncodingDetector,
-                JailbreakDetector,
-                PromptInjectionDetector,
-                SecretExtractionDetector,
-                ToolAbuseDetector,
-                UnicodeDetector,
-            )
+            from pipeline.pipeline import NullAuditLogger
+            from security.audit_logger import AuditLogger
             from security.normalizer import TextNormalizer
             from security.prompt_firewall import PromptFirewall
 
-            from security.base_detector import BaseDetector
-            audit_logger = DatabaseAuditLogger(repository=self.repo)
-            normalizer = TextNormalizer()
-            detectors: list[BaseDetector] = [
-                PromptInjectionDetector(),
-                JailbreakDetector(),
-                UnicodeDetector(),
-                EncodingDetector(),
-                SecretExtractionDetector(),
-                DelimiterEscapeDetector(),
-                ToolAbuseDetector(),
-            ]
+            connected, _ = self.check_connection()
+            self.audit_persistence = connected
+            audit_logger: AuditLogger = (
+                DatabaseAuditLogger(repository=self.repo) if connected else NullAuditLogger()
+            )
             firewall = PromptFirewall(
-                detectors=detectors,
+                detectors=build_detectors(),
                 audit_logger=audit_logger,
-                normalizer=normalizer,
+                normalizer=TextNormalizer(),
                 fail_secure=True,
             )
-
             self._pipeline = (
                 AISecOpsPipelineBuilder()
                 .with_prompt_firewall(firewall)
@@ -83,7 +75,7 @@ class DashboardService:
         user_id: str = "dashboard_user",
         stage_callback: Optional[Callable[[str, str, Dict[str, Any]], None]] = None,
     ) -> PipelineResponse:
-        """Executes a user query against the real framework security pipeline."""
+        """Analyzes a prompt with the real decision engine and returns its ALLOW/BLOCK response."""
         from pipeline.request import PipelineRequest
 
         pipeline = self.get_pipeline()
@@ -223,3 +215,11 @@ class DashboardService:
         except Exception as exc:
             logger.error(f"Failed to query filtered events: {exc}")
             return []
+
+    def get_scan_record(self, request_id: str) -> Optional[Dict[str, Any]]:
+        """Returns the final decision record (PIPELINE_EVENT with scan_result) of a request."""
+        for evt in reversed(self.get_request_details(request_id)):
+            meta = evt.metadata or {}
+            if evt.event_type == "PIPELINE_EVENT" and "decision" in meta:
+                return {"request_id": request_id, "timestamp": evt.timestamp, **meta}
+        return None

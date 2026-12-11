@@ -38,7 +38,7 @@ def render_request_monitoring_table(requests: List[Dict[str, Any]]) -> Optional[
         comp = req.get("blocked_by")
         if not comp:
             comps_raw = req.get("components", "")
-            comp = comps_raw.split(", ")[-1] if comps_raw else "OutputGuard"
+            comp = comps_raw.split(", ")[-1] if comps_raw else "PolicyEngine"
 
         risk_score = float(req.get("risk_score", 0.0))
         ts_str = str(req.get("timestamp", ""))
@@ -85,7 +85,7 @@ def render_request_monitoring_table(requests: List[Dict[str, Any]]) -> Optional[
 
     st.dataframe(
         display_df,
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         column_config={
             "Request ID": st.column_config.TextColumn("Request ID", width="medium"),
@@ -102,7 +102,7 @@ def render_request_monitoring_table(requests: List[Dict[str, Any]]) -> Optional[
     st.markdown("### 🕵️ Deep Request Inspection")
     request_ids = [r["request_id"] for r in requests]
     selected_req = st.selectbox(
-        "Select Request ID to inspect full 8-stage security lifecycle:",
+        "Select Request ID to inspect its 4-stage decision lifecycle:",
         options=["-- Select Request ID --"] + request_ids,
         key="request_selector",
     )
@@ -115,7 +115,7 @@ def render_request_monitoring_table(requests: List[Dict[str, Any]]) -> Optional[
 
 def render_request_lifecycle(events: List[AuditEvent]) -> None:
     """
-    Visualizes full 8-stage pipeline execution lifecycle for a selected request.
+    Visualizes the 4-stage decision-engine lifecycle for a selected request.
     """
     if not events:
         st.warning("No audit events recorded for the selected request.")

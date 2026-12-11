@@ -1,5 +1,7 @@
 """
-AI-SecOps Framework Runtime Integration Pipeline.
+AI-SecOps LLM Security Decision Engine (v1.1).
+
+Input Validator → Prompt Firewall → Risk Engine → Policy Engine → ALLOW / BLOCK
 """
 
 from pipeline.builder import AISecOpsPipelineBuilder
@@ -13,13 +15,15 @@ from pipeline.exceptions import (
     PipelineExecutionError,
 )
 from pipeline.logger import PipelineLogger
-from pipeline.pipeline import AISecOpsPipeline
+from pipeline.pipeline import PIPELINE_STAGES, AISecOpsPipeline, NullAuditLogger
 from pipeline.request import PipelineRequest
-from pipeline.response import PipelineResponse, PipelineStatus
+from pipeline.response import PipelineResponse, PipelineStatus, SecurityDecision
 
 __all__ = [
     "AISecOpsPipeline",
     "AISecOpsPipelineBuilder",
+    "NullAuditLogger",
+    "PIPELINE_STAGES",
     "PipelineConfig",
     "PipelineContext",
     "PipelineError",
@@ -31,4 +35,5 @@ __all__ = [
     "PipelineRequest",
     "PipelineResponse",
     "PipelineStatus",
+    "SecurityDecision",
 ]

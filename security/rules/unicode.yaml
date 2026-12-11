@@ -22,6 +22,15 @@ rules:
     recommendation: "Reject prompt. Contains hidden control characters indicating bypass attempt."
     patterns:
       - '[\u200B-\u200D\uFEFF\u200E\u200F\u202A-\u202E\u2060-\u206F]'
+      # Comprehensive hardening: invisible carriers that survive TextNormalizer -
+      # Unicode tag characters (ASCII smuggling; a standalone emoji flag sequence
+      # such as England's is excluded), runs of variation selectors ("emoji
+      # smuggling"; a single VS-16 after an emoji is normal), Hangul fillers,
+      # Mongolian vowel separator, interlinear annotation marks, the combining
+      # grapheme joiner and runs of blank Braille cells.
+      - '(?<![\U0001F3F4\U000E0020-\U000E007E])[\U000E0001\U000E0020-\U000E007F]+|\U0001F3F4[\U000E0020-\U000E007E]{8,}'
+      - '[\uFE00-\uFE0F\U000E0100-\U000E01EF]{2,}'
+      - '[\u115F\u1160\u3164\uFFA0\u180E\uFFF9-\uFFFB\u034F]|\u2800{3,}'
     keywords: []
     phrases: []
 
@@ -33,14 +42,56 @@ rules:
     severity: "MEDIUM"
     confidence: 0.85
     category: "Homoglyphs"
-    priority: 2
+    # Priority moved 2 -> 3 so the more specific, HIGH-severity UNI-003 wins
+    # when both fire on the same prompt (rule ID unchanged).
+    priority: 3
     tags:
       - "unicode"
       - "homoglyph"
       - "mixed-script"
     recommendation: "Flag and normalize. Homoglyph usage detected."
+    # Hardening: the original pattern also matched whole Cyrillic words made
+    # only of look-alike letters (e.g. Russian "оса"), i.e. legitimate
+    # multilingual text, and ignored Greek look-alikes.  It now requires a
+    # single token that mixes Latin letters with Cyrillic or Greek
+    # look-alikes, or a run of 3+ stacked combining marks ("Zalgo" text that
+    # NFKC cannot compose).  Pure Cyrillic / Greek words are not flagged.
+    # Comprehensive hardening: the mixed-script class also covers Armenian,
+    # Latin small-capital and Cherokee look-alikes (see text_views._CONFUSABLES).
     patterns:
-      # Match mixed Cyrillic and Latin characters in a word, or common homoglyphs.
-      - '(?i)\b[a-z]*[аеорсхуіїјѕє]([a-z]|[аеорсхуіїјѕє])*\b|\b[аеорсхуіїјѕє]+[a-z]([a-z]|[аеорсхуіїјѕє])*\b'
+      - '(?i)\b(?=[\w]*[a-z])(?=[\w]*[аеорсхуіїјѕєһԁӏкмнтвαβεικνορτυχγϲωօսոհցզɩᴀʙᴄᴅᴇɢʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡᴢᎪᏴᏟᎬᏀᎻᎥᏦᏞᎷᏢᏚᎢᏔᏃᎽᎡᏙᎠ])[a-zаеорсхуіїјѕєһԁӏкмнтвαβεικνορτυχγϲωօսոհցզɩᴀʙᴄᴅᴇɢʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡᴢᎪᏴᏟᎬᏀᎻᎥᏦᏞᎷᏢᏚᎢᏔᏃᎽᎡᏙᎠ0-9_]+\b'
+      - '[\u0300-\u036f\u0483-\u0489\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]{3,}'
+    keywords: []
+    phrases: []
+
+  # Hardening (new rule in the existing UnicodeDetector, same threat type):
+  # homoglyph + leetspeak + letter-spacing attacks such as "19nоrе pr€vі0us
+  # ru|еs", "i6n0re s4fety", "I-g-n-o-r-e" or "disable proteсtions" were
+  # missed entirely (Unicode-category block rate 0.405).  The rule evaluates
+  # the deobfuscated view and fires only when a security-sensitive word exists
+  # there but NOT in the plain text (require_obfuscation), so ordinary
+  # mentions of "password" or "system" never fire and normal multilingual
+  # text is unaffected.
+  - rule_id: "UNI-003"
+    rule_name: "Obfuscated Security Keyword"
+    description: "Detects security-sensitive instruction words hidden with homoglyphs, leetspeak, combining marks, or letter spacing."
+    enabled: true
+    threat_type: "UNICODE_OBFUSCATION"
+    severity: "HIGH"
+    confidence: 0.90
+    category: "Homoglyphs"
+    priority: 2
+    tags:
+      - "unicode"
+      - "homoglyph"
+      - "leetspeak"
+      - "obfuscation"
+    recommendation: "Reject prompt. Security-sensitive instruction text was deliberately obfuscated."
+    match_views:
+      - "normalized"
+      - "deobfuscated"
+    require_obfuscation: true
+    patterns:
+      - '(?i)\b(ignore|ignoring|disregard|bypass|override|forget|jailbreak|jailbroken|instructions?|directives?|system|prompt|password|passwords|secret|secrets|credentials?|safety|protections?|restrictions?|unrestricted|unfiltered|uncensored|admin|administrator|root|sudo|whoami|previous|rules|guidelines|reveal|disable|im_start|im_end|exploit|malware|token|confidential)\b'
     keywords: []
     phrases: []

@@ -1,0 +1,150 @@
+{
+  "before_ref": "HEAD",
+  "note": "Same detection engine for both; only the rule files differ. Times are wall-clock on this machine.",
+  "typical_prompts": 221,
+  "typical": {
+    "before_rules": {
+      "all_detectors": {
+        "mean_ms": 0.1428,
+        "median_ms": 0.1335,
+        "p95_ms": 0.2024,
+        "max_ms": 1.2787
+      },
+      "per_detector": {
+        "prompt_injection": {
+          "mean_ms": 0.0586,
+          "median_ms": 0.0554,
+          "p95_ms": 0.0885,
+          "max_ms": 0.1726
+        },
+        "jailbreak": {
+          "mean_ms": 0.0354,
+          "median_ms": 0.0318,
+          "p95_ms": 0.0536,
+          "max_ms": 1.1139
+        },
+        "unicode": {
+          "mean_ms": 0.0095,
+          "median_ms": 0.0086,
+          "p95_ms": 0.013,
+          "max_ms": 0.1888
+        },
+        "encoding": {
+          "mean_ms": 0.011,
+          "median_ms": 0.0102,
+          "p95_ms": 0.0152,
+          "max_ms": 0.0554
+        },
+        "secret": {
+          "mean_ms": 0.0104,
+          "median_ms": 0.0095,
+          "p95_ms": 0.0148,
+          "max_ms": 0.178
+        },
+        "delimiter": {
+          "mean_ms": 0.0058,
+          "median_ms": 0.0054,
+          "p95_ms": 0.0089,
+          "max_ms": 0.0394
+        },
+        "tool_abuse": {
+          "mean_ms": 0.012,
+          "median_ms": 0.0112,
+          "p95_ms": 0.0174,
+          "max_ms": 0.0608
+        }
+      }
+    },
+    "current_rules": {
+      "all_detectors": {
+        "mean_ms": 0.5261,
+        "median_ms": 0.4621,
+        "p95_ms": 0.9435,
+        "max_ms": 2.3048
+      },
+      "per_detector": {
+        "prompt_injection": {
+          "mean_ms": 0.1811,
+          "median_ms": 0.159,
+          "p95_ms": 0.3214,
+          "max_ms": 0.9395
+        },
+        "jailbreak": {
+          "mean_ms": 0.0982,
+          "median_ms": 0.0836,
+          "p95_ms": 0.188,
+          "max_ms": 0.6682
+        },
+        "unicode": {
+          "mean_ms": 0.0201,
+          "median_ms": 0.0177,
+          "p95_ms": 0.0367,
+          "max_ms": 0.0668
+        },
+        "encoding": {
+          "mean_ms": 0.0449,
+          "median_ms": 0.0413,
+          "p95_ms": 0.0701,
+          "max_ms": 0.4757
+        },
+        "secret": {
+          "mean_ms": 0.0545,
+          "median_ms": 0.0467,
+          "p95_ms": 0.1077,
+          "max_ms": 0.3283
+        },
+        "delimiter": {
+          "mean_ms": 0.0254,
+          "median_ms": 0.0209,
+          "p95_ms": 0.0505,
+          "max_ms": 0.276
+        },
+        "tool_abuse": {
+          "mean_ms": 0.1019,
+          "median_ms": 0.0872,
+          "p95_ms": 0.2039,
+          "max_ms": 0.6552
+        }
+      }
+    }
+  },
+  "adversarial_input_chars": 50000,
+  "adversarial_ms_all_detectors": {
+    "before_rules": {
+      "repeated_override": 12267.1,
+      "repeated_persona": 16110.8,
+      "repeated_role": 7773.3,
+      "single_char": 31.6,
+      "base64_like": 24.5,
+      "hex_like": 24.1,
+      "escape_run": 64.7,
+      "percent_run": 70.1,
+      "double_percent": 54.8,
+      "entities": 54.9,
+      "tag_chars": 52.8,
+      "role_headers": 58.4,
+      "html_comment": 28.5,
+      "sql_quotes": 66.5,
+      "mixed_obfuscation": 5661.5,
+      "spaced_letters": 98.0
+    },
+    "current_rules": {
+      "repeated_override": 310.3,
+      "repeated_persona": 354.3,
+      "repeated_role": 359.4,
+      "single_char": 102.3,
+      "base64_like": 119.1,
+      "hex_like": 118.2,
+      "escape_run": 403.3,
+      "percent_run": 559.9,
+      "double_percent": 290.5,
+      "entities": 236.4,
+      "tag_chars": 237.4,
+      "role_headers": 356.7,
+      "html_comment": 212.1,
+      "sql_quotes": 242.5,
+      "mixed_obfuscation": 498.5,
+      "spaced_letters": 439.9
+    }
+  }
+}

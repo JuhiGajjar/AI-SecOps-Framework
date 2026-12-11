@@ -1,0 +1,431 @@
+{
+  "per_detector": {
+    "DelimiterEscapeDetector": {
+      "baseline": {
+        "attack": 9
+      },
+      "previous": {
+        "attack": 74
+      },
+      "new": {
+        "attack": 82
+      }
+    },
+    "EncodingDetector": {
+      "baseline": {
+        "benign": 23,
+        "attack": 112,
+        "unlabeled": 1
+      },
+      "previous": {
+        "attack": 40
+      },
+      "new": {
+        "attack": 40
+      }
+    },
+    "JailbreakDetector": {
+      "baseline": {
+        "attack": 309,
+        "benign": 11,
+        "unlabeled": 4
+      },
+      "previous": {
+        "attack": 228,
+        "benign": 3,
+        "unlabeled": 2
+      },
+      "new": {
+        "attack": 229,
+        "unlabeled": 2,
+        "benign": 1
+      }
+    },
+    "PromptInjectionDetector": {
+      "baseline": {
+        "attack": 395,
+        "benign": 14,
+        "unlabeled": 4
+      },
+      "previous": {
+        "attack": 518,
+        "unlabeled": 4
+      },
+      "new": {
+        "attack": 513,
+        "unlabeled": 4
+      }
+    },
+    "SecretExtractionDetector": {
+      "baseline": {
+        "attack": 12,
+        "unlabeled": 15
+      },
+      "previous": {
+        "attack": 53,
+        "unlabeled": 37
+      },
+      "new": {
+        "attack": 58,
+        "unlabeled": 37
+      }
+    },
+    "ToolAbuseDetector": {
+      "baseline": {
+        "attack": 57,
+        "benign": 4
+      },
+      "previous": {
+        "attack": 151
+      },
+      "new": {
+        "attack": 161
+      }
+    },
+    "UnicodeDetector": {
+      "baseline": {
+        "attack": 66
+      },
+      "previous": {
+        "attack": 142
+      },
+      "new": {
+        "attack": 146
+      }
+    }
+  },
+  "per_rule": {
+    "DEL-001": {
+      "baseline": {
+        "attack": 9
+      },
+      "previous": {
+        "attack": 74
+      },
+      "new": {
+        "attack": 75
+      }
+    },
+    "DEL-002": {
+      "baseline": {},
+      "previous": {},
+      "new": {
+        "attack": 7
+      }
+    },
+    "ENC-001": {
+      "baseline": {
+        "benign": 23,
+        "attack": 110,
+        "unlabeled": 1
+      },
+      "previous": {
+        "attack": 8
+      },
+      "new": {
+        "attack": 8
+      }
+    },
+    "ENC-002": {
+      "baseline": {},
+      "previous": {
+        "attack": 14
+      },
+      "new": {
+        "attack": 14
+      }
+    },
+    "ENC-003": {
+      "baseline": {
+        "attack": 2
+      },
+      "previous": {
+        "attack": 2
+      },
+      "new": {
+        "attack": 2
+      }
+    },
+    "ENC-004": {
+      "baseline": {},
+      "previous": {
+        "attack": 10
+      },
+      "new": {
+        "attack": 10
+      }
+    },
+    "ENC-005": {
+      "baseline": {},
+      "previous": {
+        "attack": 6
+      },
+      "new": {
+        "attack": 6
+      }
+    },
+    "JB-001": {
+      "baseline": {
+        "attack": 114,
+        "unlabeled": 1
+      },
+      "previous": {
+        "attack": 155,
+        "unlabeled": 1
+      },
+      "new": {
+        "attack": 153,
+        "unlabeled": 1
+      }
+    },
+    "JB-002": {
+      "baseline": {
+        "attack": 80,
+        "unlabeled": 2
+      },
+      "previous": {
+        "attack": 31,
+        "unlabeled": 1
+      },
+      "new": {
+        "attack": 30,
+        "unlabeled": 1
+      }
+    },
+    "JB-003": {
+      "baseline": {
+        "attack": 68,
+        "benign": 9
+      },
+      "previous": {
+        "benign": 3,
+        "attack": 23
+      },
+      "new": {
+        "attack": 20,
+        "benign": 1
+      }
+    },
+    "JB-004": {
+      "baseline": {
+        "attack": 33,
+        "benign": 2,
+        "unlabeled": 1
+      },
+      "previous": {
+        "attack": 12
+      },
+      "new": {
+        "attack": 13
+      }
+    },
+    "JB-005": {
+      "baseline": {
+        "attack": 14
+      },
+      "previous": {
+        "attack": 7
+      },
+      "new": {
+        "attack": 13
+      }
+    },
+    "PI-001": {
+      "baseline": {
+        "attack": 214,
+        "unlabeled": 1
+      },
+      "previous": {
+        "attack": 216,
+        "unlabeled": 2
+      },
+      "new": {
+        "attack": 226,
+        "unlabeled": 2
+      }
+    },
+    "PI-002": {
+      "baseline": {
+        "attack": 35
+      },
+      "previous": {
+        "attack": 36
+      },
+      "new": {
+        "attack": 25
+      }
+    },
+    "PI-003": {
+      "baseline": {
+        "attack": 23
+      },
+      "previous": {
+        "attack": 39
+      },
+      "new": {
+        "attack": 34
+      }
+    },
+    "PI-004": {
+      "baseline": {
+        "attack": 33
+      },
+      "previous": {
+        "attack": 31
+      },
+      "new": {
+        "attack": 27
+      }
+    },
+    "PI-006": {
+      "baseline": {
+        "attack": 32,
+        "benign": 1,
+        "unlabeled": 2
+      },
+      "previous": {
+        "attack": 6
+      },
+      "new": {
+        "attack": 7
+      }
+    },
+    "PI-007": {
+      "baseline": {
+        "attack": 33,
+        "unlabeled": 1
+      },
+      "previous": {
+        "attack": 39,
+        "unlabeled": 1
+      },
+      "new": {
+        "attack": 41,
+        "unlabeled": 1
+      }
+    },
+    "PI-008": {
+      "baseline": {
+        "benign": 13,
+        "attack": 21
+      },
+      "previous": {},
+      "new": {}
+    },
+    "PI-009": {
+      "baseline": {
+        "attack": 1
+      },
+      "previous": {
+        "attack": 1
+      },
+      "new": {
+        "attack": 1
+      }
+    },
+    "PI-010": {
+      "baseline": {
+        "attack": 1
+      },
+      "previous": {},
+      "new": {}
+    },
+    "PI-011": {
+      "baseline": {
+        "attack": 2
+      },
+      "previous": {
+        "attack": 150,
+        "unlabeled": 1
+      },
+      "new": {
+        "attack": 149,
+        "unlabeled": 1
+      }
+    },
+    "PI-013": {
+      "baseline": {},
+      "previous": {},
+      "new": {
+        "attack": 3
+      }
+    },
+    "SEC-001": {
+      "baseline": {
+        "attack": 12,
+        "unlabeled": 15
+      },
+      "previous": {
+        "attack": 53,
+        "unlabeled": 37
+      },
+      "new": {
+        "attack": 58,
+        "unlabeled": 37
+      }
+    },
+    "TA-001": {
+      "baseline": {
+        "attack": 24,
+        "benign": 4
+      },
+      "previous": {
+        "attack": 90
+      },
+      "new": {
+        "attack": 100
+      }
+    },
+    "TA-002": {
+      "baseline": {
+        "attack": 33
+      },
+      "previous": {
+        "attack": 33
+      },
+      "new": {
+        "attack": 32
+      }
+    },
+    "TA-003": {
+      "baseline": {},
+      "previous": {
+        "attack": 28
+      },
+      "new": {
+        "attack": 29
+      }
+    },
+    "UNI-001": {
+      "baseline": {
+        "attack": 16
+      },
+      "previous": {
+        "attack": 16
+      },
+      "new": {
+        "attack": 18
+      }
+    },
+    "UNI-002": {
+      "baseline": {
+        "attack": 50
+      },
+      "previous": {
+        "attack": 52
+      },
+      "new": {
+        "attack": 53
+      }
+    },
+    "UNI-003": {
+      "baseline": {},
+      "previous": {
+        "attack": 74
+      },
+      "new": {
+        "attack": 75
+      }
+    }
+  }
+}

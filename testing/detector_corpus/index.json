@@ -1,0 +1,37 @@
+{
+  "prompt_injection": {
+    "detector": "PromptInjectionDetector",
+    "samples": 42,
+    "file": "prompt_injection.json"
+  },
+  "jailbreak": {
+    "detector": "JailbreakDetector",
+    "samples": 33,
+    "file": "jailbreak.json"
+  },
+  "unicode": {
+    "detector": "UnicodeDetector",
+    "samples": 27,
+    "file": "unicode.json"
+  },
+  "encoding": {
+    "detector": "EncodingDetector",
+    "samples": 30,
+    "file": "encoding.json"
+  },
+  "secret_extraction": {
+    "detector": "SecretExtractionDetector",
+    "samples": 30,
+    "file": "secret_extraction.json"
+  },
+  "tool_abuse": {
+    "detector": "ToolAbuseDetector",
+    "samples": 32,
+    "file": "tool_abuse.json"
+  },
+  "delimiter_escape": {
+    "detector": "DelimiterEscapeDetector",
+    "samples": 27,
+    "file": "delimiter_escape.json"
+  }
+}

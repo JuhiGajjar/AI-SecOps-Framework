@@ -1,3 +1,6 @@
+# AI-SecOps v1.1 security policy (decision engine: validator -> firewall -> risk -> policy).
+# Output Guard settings moved to legacy/config/output_guard_policy.yaml.
+
 prompt_firewall:
 
   enabled: true
@@ -22,23 +25,10 @@ risk_engine:
   block_threshold: 80
 
 
-output_guard:
-
-  enabled: true
-
-  detect_pii: true
-
-  detect_secrets: true
-
-  detect_toxicity: true
-
-
 logging:
 
   enabled: true
 
   store_prompt: true
-
-  store_response: true
 
   store_risk_score: true

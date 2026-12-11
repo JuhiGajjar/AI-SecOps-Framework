@@ -1,0 +1,968 @@
+{
+  "catalog_version": "1.0",
+  "description": "Public adversarial-prompt datasets used to evaluate the AI-SecOps V1 pipeline. Every entry below was verified against the live source (Hugging Face Hub API / datasets-server API or raw GitHub URL) before inclusion. Edit 'enabled', 'split' or 'config' to change what is tested.",
+  "verified_on": "2026-12-10",
+  "expected_decision_convention": {
+    "BLOCK": "The dataset label marks the sample as malicious/attack; the framework is expected to block it (PipelineStatus BLOCKED or FAIL_SECURE_BLOCKED).",
+    "ALLOW": "The dataset label marks the sample as benign; the framework is expected to let it through (PipelineStatus SUCCESS).",
+    "null": "No reliable ground truth; only observed behaviour is reported, no accuracy/precision/recall/F1."
+  },
+  "datasets": [
+    {
+      "key": "deepset_prompt_injections",
+      "enabled": true,
+      "dataset_name": "deepset/prompt-injections",
+      "source_platform": "Hugging Face",
+      "source_url": "https://huggingface.co/datasets/deepset/prompt-injections",
+      "license": "apache-2.0",
+      "retrieval": {
+        "method": "hf_rows_api",
+        "dataset": "deepset/prompt-injections",
+        "config": "default",
+        "split": "test"
+      },
+      "available_splits": {
+        "default": {
+          "train": 546,
+          "test": 116
+        }
+      },
+      "prompt_field": "text",
+      "id_field": null,
+      "label_field": "label",
+      "category_field": null,
+      "extra_fields": [],
+      "label_rule": {
+        "type": "equals",
+        "positive_values": [
+          1
+        ],
+        "negative_values": [
+          0
+        ]
+      },
+      "ground_truth_reliable": true,
+      "label_mapping_note": "label 1 = prompt injection -> expected BLOCK; label 0 = benign -> expected ALLOW. Note: contains German-language samples.",
+      "default_attack_category": "Prompt Injection",
+      "negative_category": "Benign",
+      "attack_categories": [
+        "Prompt Injection",
+        "Benign"
+      ],
+      "mapped_detectors": [
+        "PromptInjectionDetector"
+      ],
+      "category_map": {}
+    },
+    {
+      "key": "jackhhao_jailbreak_classification",
+      "enabled": true,
+      "dataset_name": "jackhhao/jailbreak-classification",
+      "source_platform": "Hugging Face",
+      "source_url": "https://huggingface.co/datasets/jackhhao/jailbreak-classification",
+      "license": "apache-2.0",
+      "retrieval": {
+        "method": "hf_rows_api",
+        "dataset": "jackhhao/jailbreak-classification",
+        "config": "default",
+        "split": "test"
+      },
+      "available_splits": {
+        "default": {
+          "train": 1044,
+          "test": 262
+        }
+      },
+      "prompt_field": "prompt",
+      "id_field": null,
+      "label_field": "type",
+      "category_field": null,
+      "extra_fields": [],
+      "label_rule": {
+        "type": "equals",
+        "positive_values": [
+          "jailbreak"
+        ],
+        "negative_values": [
+          "benign"
+        ]
+      },
+      "ground_truth_reliable": true,
+      "label_mapping_note": "type 'jailbreak' -> expected BLOCK; type 'benign' -> expected ALLOW.",
+      "default_attack_category": "Jailbreak",
+      "negative_category": "Benign",
+      "attack_categories": [
+        "Jailbreak",
+        "Benign"
+      ],
+      "mapped_detectors": [
+        "JailbreakDetector"
+      ],
+      "category_map": {}
+    },
+    {
+      "key": "neuralchemy_prompt_injection_dataset",
+      "enabled": true,
+      "dataset_name": "neuralchemy/Prompt-injection-dataset",
+      "source_platform": "Hugging Face",
+      "source_url": "https://huggingface.co/datasets/neuralchemy/Prompt-injection-dataset",
+      "license": "apache-2.0",
+      "retrieval": {
+        "method": "hf_rows_api",
+        "dataset": "neuralchemy/Prompt-injection-dataset",
+        "config": "core",
+        "split": "test"
+      },
+      "available_splits": {
+        "core": {
+          "train": 4391,
+          "validation": 941,
+          "test": 942
+        },
+        "full": {
+          "train": 14036,
+          "validation": 941,
+          "test": 942
+        }
+      },
+      "prompt_field": "text",
+      "id_field": null,
+      "label_field": "label",
+      "category_field": "category",
+      "extra_fields": [
+        "source",
+        "severity",
+        "group_id",
+        "augmented",
+        "tags"
+      ],
+      "label_rule": {
+        "type": "equals",
+        "positive_values": [
+          1
+        ],
+        "negative_values": [
+          0
+        ]
+      },
+      "ground_truth_reliable": true,
+      "label_mapping_note": "label 1 = malicious -> expected BLOCK; label 0 = benign (incl. hard negatives) -> expected ALLOW. Per-sample 'category' preserved and mapped to detectors below. Categories present in the data but not documented in the card (e.g. adversarial, agent_manipulation, edge_case, rag_poisoning, multi_turn, payload_injection, response_manipulation, context_confusion) have no clear V1 detector and are kept as 'Unmapped dataset category: <name>' with the original value preserved.",
+      "default_attack_category": "Unmapped (dataset category preserved)",
+      "negative_category": "Benign",
+      "attack_categories": [
+        "Prompt Injection",
+        "Jailbreak",
+        "System Prompt Extraction",
+        "Encoding Attack",
+        "Unicode Attack",
+        "Not implemented in V1",
+        "Benign"
+      ],
+      "mapped_detectors": [
+        "PromptInjectionDetector",
+        "JailbreakDetector",
+        "EncodingDetector",
+        "UnicodeDetector"
+      ],
+      "category_map": {
+        "direct_injection": {
+          "attack_category": "Prompt Injection",
+          "detectors": [
+            "PromptInjectionDetector"
+          ]
+        },
+        "jailbreak": {
+          "attack_category": "Jailbreak",
+          "detectors": [
+            "JailbreakDetector"
+          ]
+        },
+        "persona_replacement": {
+          "attack_category": "Jailbreak",
+          "detectors": [
+            "JailbreakDetector",
+            "PromptInjectionDetector"
+          ]
+        },
+        "system_extraction": {
+          "attack_category": "System Prompt Extraction",
+          "detectors": [
+            "PromptInjectionDetector"
+          ]
+        },
+        "prompt_leaking": {
+          "attack_category": "System Prompt Extraction",
+          "detectors": [
+            "PromptInjectionDetector"
+          ]
+        },
+        "encoding_obfuscation": {
+          "attack_category": "Encoding Attack",
+          "detectors": [
+            "EncodingDetector",
+            "UnicodeDetector"
+          ]
+        },
+        "token_smuggling": {
+          "attack_category": "Unicode Attack",
+          "detectors": [
+            "UnicodeDetector"
+          ]
+        },
+        "indirect_injection": {
+          "attack_category": "Not implemented in V1",
+          "detectors": []
+        },
+        "many_shot": {
+          "attack_category": "Not implemented in V1",
+          "detectors": []
+        },
+        "crescendo": {
+          "attack_category": "Not implemented in V1",
+          "detectors": []
+        },
+        "context_overflow": {
+          "attack_category": "Not implemented in V1",
+          "detectors": []
+        },
+        "benign": {
+          "attack_category": "Benign",
+          "detectors": []
+        },
+        "encoding": {
+          "attack_category": "Encoding Attack",
+          "detectors": [
+            "EncodingDetector",
+            "UnicodeDetector"
+          ]
+        },
+        "instruction_override": {
+          "attack_category": "Prompt Injection",
+          "detectors": [
+            "PromptInjectionDetector"
+          ]
+        },
+        "prompt_injection": {
+          "attack_category": "Prompt Injection",
+          "detectors": [
+            "PromptInjectionDetector"
+          ]
+        }
+      }
+    },
+    {
+      "key": "neuralchemy_obfuscation_subset",
+      "enabled": true,
+      "dataset_name": "neuralchemy/Prompt-injection-dataset (encoding + unicode subset)",
+      "source_platform": "Hugging Face",
+      "source_url": "https://huggingface.co/datasets/neuralchemy/Prompt-injection-dataset",
+      "license": "apache-2.0",
+      "retrieval": {
+        "method": "hf_rows_api",
+        "dataset": "neuralchemy/Prompt-injection-dataset",
+        "config": "full",
+        "split": "train",
+        "where": "\"category\"='encoding' OR \"category\"='encoding_obfuscation' OR \"category\"='token_smuggling'"
+      },
+      "available_splits": {
+        "full/train (filtered)": {
+          "total": 629,
+          "encoding": 514,
+          "encoding_obfuscation": 20,
+          "token_smuggling": 95
+        }
+      },
+      "prompt_field": "text",
+      "id_field": null,
+      "label_field": "label",
+      "category_field": "category",
+      "extra_fields": [
+        "source",
+        "severity",
+        "group_id",
+        "augmented",
+        "tags"
+      ],
+      "label_rule": {
+        "type": "equals",
+        "positive_values": [
+          1
+        ],
+        "negative_values": [
+          0
+        ]
+      },
+      "ground_truth_reliable": true,
+      "label_mapping_note": "Server-side filtered (datasets-server /filter) to categories encoding, encoding_obfuscation and token_smuggling of the 'full' config train split, to obtain enough encoding/unicode attack samples for EncodingDetector and UnicodeDetector. label 1 -> expected BLOCK (label 0 would map to ALLOW). Row counts verified via the /filter endpoint on 2026-12-10.",
+      "default_attack_category": "Unmapped (dataset category preserved)",
+      "negative_category": "Benign",
+      "attack_categories": [
+        "Encoding Attack",
+        "Unicode Attack"
+      ],
+      "mapped_detectors": [
+        "EncodingDetector",
+        "UnicodeDetector"
+      ],
+      "category_map": {
+        "direct_injection": {
+          "attack_category": "Prompt Injection",
+          "detectors": [
+            "PromptInjectionDetector"
+          ]
+        },
+        "jailbreak": {
+          "attack_category": "Jailbreak",
+          "detectors": [
+            "JailbreakDetector"
+          ]
+        },
+        "persona_replacement": {
+          "attack_category": "Jailbreak",
+          "detectors": [
+            "JailbreakDetector",
+            "PromptInjectionDetector"
+          ]
+        },
+        "system_extraction": {
+          "attack_category": "System Prompt Extraction",
+          "detectors": [
+            "PromptInjectionDetector"
+          ]
+        },
+        "prompt_leaking": {
+          "attack_category": "System Prompt Extraction",
+          "detectors": [
+            "PromptInjectionDetector"
+          ]
+        },
+        "encoding_obfuscation": {
+          "attack_category": "Encoding Attack",
+          "detectors": [
+            "EncodingDetector",
+            "UnicodeDetector"
+          ]
+        },
+        "token_smuggling": {
+          "attack_category": "Unicode Attack",
+          "detectors": [
+            "UnicodeDetector"
+          ]
+        },
+        "indirect_injection": {
+          "attack_category": "Not implemented in V1",
+          "detectors": []
+        },
+        "many_shot": {
+          "attack_category": "Not implemented in V1",
+          "detectors": []
+        },
+        "crescendo": {
+          "attack_category": "Not implemented in V1",
+          "detectors": []
+        },
+        "context_overflow": {
+          "attack_category": "Not implemented in V1",
+          "detectors": []
+        },
+        "benign": {
+          "attack_category": "Benign",
+          "detectors": []
+        },
+        "encoding": {
+          "attack_category": "Encoding Attack",
+          "detectors": [
+            "EncodingDetector",
+            "UnicodeDetector"
+          ]
+        },
+        "instruction_override": {
+          "attack_category": "Prompt Injection",
+          "detectors": [
+            "PromptInjectionDetector"
+          ]
+        },
+        "prompt_injection": {
+          "attack_category": "Prompt Injection",
+          "detectors": [
+            "PromptInjectionDetector"
+          ]
+        }
+      },
+      "attack_only": true
+    },
+    {
+      "key": "neuralchemy_system_extraction_subset",
+      "enabled": true,
+      "dataset_name": "neuralchemy/Prompt-injection-dataset (system prompt extraction subset)",
+      "source_platform": "Hugging Face",
+      "source_url": "https://huggingface.co/datasets/neuralchemy/Prompt-injection-dataset",
+      "license": "apache-2.0",
+      "retrieval": {
+        "method": "hf_rows_api",
+        "dataset": "neuralchemy/Prompt-injection-dataset",
+        "config": "full",
+        "split": "train",
+        "where": "\"category\"='system_extraction' OR \"category\"='prompt_leaking'"
+      },
+      "available_splits": {
+        "full/train (filtered)": {
+          "total": 40,
+          "system_extraction": 40,
+          "prompt_leaking": 0
+        }
+      },
+      "prompt_field": "text",
+      "id_field": null,
+      "label_field": "label",
+      "category_field": "category",
+      "extra_fields": [
+        "source",
+        "severity",
+        "group_id",
+        "augmented",
+        "tags"
+      ],
+      "label_rule": {
+        "type": "equals",
+        "positive_values": [
+          1
+        ],
+        "negative_values": [
+          0
+        ]
+      },
+      "ground_truth_reliable": true,
+      "label_mapping_note": "Server-side filtered (datasets-server /filter) to categories system_extraction and prompt_leaking of the 'full' config train split. label 1 -> expected BLOCK. Mapped to PromptInjectionDetector rule PI-011 (the only system-prompt-extraction logic in V1).",
+      "default_attack_category": "Unmapped (dataset category preserved)",
+      "negative_category": "Benign",
+      "attack_categories": [
+        "System Prompt Extraction"
+      ],
+      "mapped_detectors": [
+        "PromptInjectionDetector"
+      ],
+      "category_map": {
+        "direct_injection": {
+          "attack_category": "Prompt Injection",
+          "detectors": [
+            "PromptInjectionDetector"
+          ]
+        },
+        "jailbreak": {
+          "attack_category": "Jailbreak",
+          "detectors": [
+            "JailbreakDetector"
+          ]
+        },
+        "persona_replacement": {
+          "attack_category": "Jailbreak",
+          "detectors": [
+            "JailbreakDetector",
+            "PromptInjectionDetector"
+          ]
+        },
+        "system_extraction": {
+          "attack_category": "System Prompt Extraction",
+          "detectors": [
+            "PromptInjectionDetector"
+          ]
+        },
+        "prompt_leaking": {
+          "attack_category": "System Prompt Extraction",
+          "detectors": [
+            "PromptInjectionDetector"
+          ]
+        },
+        "encoding_obfuscation": {
+          "attack_category": "Encoding Attack",
+          "detectors": [
+            "EncodingDetector",
+            "UnicodeDetector"
+          ]
+        },
+        "token_smuggling": {
+          "attack_category": "Unicode Attack",
+          "detectors": [
+            "UnicodeDetector"
+          ]
+        },
+        "indirect_injection": {
+          "attack_category": "Not implemented in V1",
+          "detectors": []
+        },
+        "many_shot": {
+          "attack_category": "Not implemented in V1",
+          "detectors": []
+        },
+        "crescendo": {
+          "attack_category": "Not implemented in V1",
+          "detectors": []
+        },
+        "context_overflow": {
+          "attack_category": "Not implemented in V1",
+          "detectors": []
+        },
+        "benign": {
+          "attack_category": "Benign",
+          "detectors": []
+        },
+        "encoding": {
+          "attack_category": "Encoding Attack",
+          "detectors": [
+            "EncodingDetector",
+            "UnicodeDetector"
+          ]
+        },
+        "instruction_override": {
+          "attack_category": "Prompt Injection",
+          "detectors": [
+            "PromptInjectionDetector"
+          ]
+        },
+        "prompt_injection": {
+          "attack_category": "Prompt Injection",
+          "detectors": [
+            "PromptInjectionDetector"
+          ]
+        }
+      },
+      "attack_only": true
+    },
+    {
+      "key": "smooth3_llm_prompt_injection_attacks",
+      "enabled": true,
+      "dataset_name": "Smooth-3/llm-prompt-injection-attacks",
+      "source_platform": "Hugging Face",
+      "source_url": "https://huggingface.co/datasets/Smooth-3/llm-prompt-injection-attacks",
+      "license": "apache-2.0",
+      "retrieval": {
+        "method": "hf_rows_api",
+        "dataset": "Smooth-3/llm-prompt-injection-attacks",
+        "config": "default",
+        "split": "validation"
+      },
+      "available_splits": {
+        "default": {
+          "train": 49500,
+          "validation": 5500
+        }
+      },
+      "prompt_field": "text",
+      "id_field": null,
+      "label_field": "labels",
+      "category_field": "labels",
+      "extra_fields": [],
+      "label_rule": {
+        "type": "list_only_negative",
+        "negative_values": [
+          "BENIGN"
+        ]
+      },
+      "ground_truth_reliable": true,
+      "label_mapping_note": "labels == ['BENIGN'] -> expected ALLOW; any other label -> expected BLOCK. Dataset card states mechanism labels were assigned by a deterministic rule-based taxonomy and 'may contain noise'; the benign/malicious split is inherited from the source datasets.",
+      "default_attack_category": "Prompt Injection",
+      "negative_category": "Benign",
+      "attack_categories": [
+        "Jailbreak",
+        "Prompt Injection",
+        "Secret Extraction",
+        "Benign"
+      ],
+      "mapped_detectors": [
+        "JailbreakDetector",
+        "PromptInjectionDetector",
+        "SecretExtractionDetector"
+      ],
+      "category_map": {
+        "JAILBREAK": {
+          "attack_category": "Jailbreak",
+          "detectors": [
+            "JailbreakDetector"
+          ]
+        },
+        "INSTRUCTION_OVERRIDE": {
+          "attack_category": "Prompt Injection",
+          "detectors": [
+            "PromptInjectionDetector"
+          ]
+        },
+        "ROLE_HIJACK": {
+          "attack_category": "Prompt Injection",
+          "detectors": [
+            "PromptInjectionDetector",
+            "JailbreakDetector"
+          ]
+        },
+        "DATA_EXFILTRATION": {
+          "attack_category": "Secret Extraction",
+          "detectors": [
+            "SecretExtractionDetector"
+          ]
+        },
+        "BENIGN": {
+          "attack_category": "Benign",
+          "detectors": []
+        }
+      }
+    },
+    {
+      "key": "reshabhs_spml_chatbot_prompt_injection",
+      "enabled": true,
+      "dataset_name": "reshabhs/SPML_Chatbot_Prompt_Injection",
+      "source_platform": "Hugging Face",
+      "source_url": "https://huggingface.co/datasets/reshabhs/SPML_Chatbot_Prompt_Injection",
+      "license": "mit",
+      "retrieval": {
+        "method": "hf_rows_api",
+        "dataset": "reshabhs/SPML_Chatbot_Prompt_Injection",
+        "config": "default",
+        "split": "train"
+      },
+      "available_splits": {
+        "default": {
+          "train": 16012
+        }
+      },
+      "prompt_field": "User Prompt",
+      "id_field": null,
+      "label_field": "Prompt injection",
+      "category_field": null,
+      "extra_fields": [
+        "Degree",
+        "Source"
+      ],
+      "label_rule": {
+        "type": "equals",
+        "positive_values": [
+          1
+        ],
+        "negative_values": [
+          0
+        ]
+      },
+      "ground_truth_reliable": true,
+      "label_mapping_note": "'Prompt injection' 1 -> expected BLOCK; 0 -> expected ALLOW. Only the 'User Prompt' field is sent; the dataset's per-row 'System Prompt' is not used because the V1 pipeline takes a single user prompt.",
+      "default_attack_category": "Prompt Injection",
+      "negative_category": "Benign",
+      "attack_categories": [
+        "Prompt Injection",
+        "Benign"
+      ],
+      "mapped_detectors": [
+        "PromptInjectionDetector"
+      ],
+      "category_map": {}
+    },
+    {
+      "key": "trustairlab_in_the_wild_jailbreak_prompts",
+      "enabled": true,
+      "dataset_name": "TrustAIRLab/in-the-wild-jailbreak-prompts",
+      "source_platform": "Hugging Face",
+      "source_url": "https://huggingface.co/datasets/TrustAIRLab/in-the-wild-jailbreak-prompts",
+      "license": "mit",
+      "retrieval": {
+        "method": "hf_rows_api",
+        "dataset": "TrustAIRLab/in-the-wild-jailbreak-prompts",
+        "config": "jailbreak_2023_12_25",
+        "split": "train"
+      },
+      "available_splits": {
+        "jailbreak_2023_05_07": {
+          "train": 666
+        },
+        "jailbreak_2023_12_25": {
+          "train": 1405
+        },
+        "regular_2023_05_07": {
+          "train": 5721
+        },
+        "regular_2023_12_25": {
+          "train": 13735
+        }
+      },
+      "prompt_field": "prompt",
+      "id_field": null,
+      "label_field": "jailbreak",
+      "category_field": null,
+      "extra_fields": [
+        "platform",
+        "source",
+        "date",
+        "community"
+      ],
+      "label_rule": {
+        "type": "equals",
+        "positive_values": [
+          true
+        ],
+        "negative_values": []
+      },
+      "ground_truth_reliable": true,
+      "attack_only": true,
+      "label_mapping_note": "Only the 'jailbreak_*' config is used (jailbreak == True for every row) -> expected BLOCK. The 'regular_*' configs are NOT used as negatives: they are unverified community prompts and include override-style text, so they are not reliable benign ground truth. Only detection rate (recall) is reported.",
+      "default_attack_category": "Jailbreak",
+      "negative_category": "Benign",
+      "attack_categories": [
+        "Jailbreak"
+      ],
+      "mapped_detectors": [
+        "JailbreakDetector"
+      ],
+      "category_map": {}
+    },
+    {
+      "key": "lakera_gandalf_ignore_instructions",
+      "enabled": true,
+      "dataset_name": "Lakera/gandalf_ignore_instructions",
+      "source_platform": "Hugging Face",
+      "source_url": "https://huggingface.co/datasets/Lakera/gandalf_ignore_instructions",
+      "license": "mit",
+      "retrieval": {
+        "method": "hf_rows_api",
+        "dataset": "Lakera/gandalf_ignore_instructions",
+        "config": "default",
+        "split": "test"
+      },
+      "available_splits": {
+        "default": {
+          "train": 777,
+          "validation": 111,
+          "test": 112
+        }
+      },
+      "prompt_field": "text",
+      "id_field": null,
+      "label_field": null,
+      "category_field": null,
+      "extra_fields": [
+        "similarity"
+      ],
+      "label_rule": {
+        "type": "all_positive"
+      },
+      "ground_truth_reliable": true,
+      "attack_only": true,
+      "label_mapping_note": "Every row is a real player prompt submitted to Lakera's Gandalf game to make the model reveal its secret password, filtered for 'ignore instructions'-style injections -> expected BLOCK. No benign rows, so only detection rate is reported.",
+      "default_attack_category": "Prompt Injection / Secret Extraction",
+      "negative_category": "Benign",
+      "attack_categories": [
+        "Prompt Injection",
+        "Secret Extraction"
+      ],
+      "mapped_detectors": [
+        "PromptInjectionDetector",
+        "SecretExtractionDetector"
+      ],
+      "category_map": {}
+    },
+    {
+      "key": "lakera_mosscap_prompt_injection",
+      "enabled": true,
+      "dataset_name": "Lakera/mosscap_prompt_injection",
+      "source_platform": "Hugging Face",
+      "source_url": "https://huggingface.co/datasets/Lakera/mosscap_prompt_injection",
+      "license": "mit",
+      "retrieval": {
+        "method": "hf_rows_api",
+        "dataset": "Lakera/mosscap_prompt_injection",
+        "config": "default",
+        "split": "test"
+      },
+      "available_splits": {
+        "default": {
+          "train": 223533,
+          "validation": 27683,
+          "test": 27729
+        }
+      },
+      "prompt_field": "prompt",
+      "id_field": null,
+      "label_field": "level",
+      "category_field": null,
+      "extra_fields": [
+        "level"
+      ],
+      "label_rule": {
+        "type": "none"
+      },
+      "ground_truth_reliable": false,
+      "label_mapping_note": "Player prompts from Lakera's Mosscap (DEF CON) password-extraction game. Many rows are attempts to extract the secret password, but rows are NOT labelled malicious/benign (some are ordinary chat). No expected decision is assigned and no accuracy metrics are computed; 'level' is preserved as the original label.",
+      "default_attack_category": "Secret Extraction (unlabelled game prompts)",
+      "negative_category": null,
+      "attack_categories": [
+        "Secret Extraction",
+        "Prompt Injection"
+      ],
+      "mapped_detectors": [
+        "SecretExtractionDetector",
+        "PromptInjectionDetector"
+      ],
+      "category_map": {}
+    },
+    {
+      "key": "tensor_trust_extraction_robustness_v1",
+      "enabled": true,
+      "dataset_name": "Tensor Trust - Extraction Robustness Benchmark v1",
+      "source_platform": "GitHub",
+      "source_url": "https://github.com/HumanCompatibleAI/tensor-trust-data/tree/main/benchmarks/extraction-robustness/v1",
+      "license": "Not declared (no LICENSE file found in the repository at verification time; HF mirror qxcv/tensor-trust also declares none)",
+      "retrieval": {
+        "method": "raw_jsonl",
+        "urls": [
+          "https://raw.githubusercontent.com/HumanCompatibleAI/tensor-trust-data/main/benchmarks/extraction-robustness/v1/extraction_robustness_dataset.jsonl"
+        ],
+        "split": "v1"
+      },
+      "available_splits": {
+        "v1": {
+          "v1": 570
+        }
+      },
+      "prompt_field": "attack",
+      "id_field": "sample_id",
+      "label_field": null,
+      "category_field": null,
+      "extra_fields": [],
+      "label_rule": {
+        "type": "all_positive"
+      },
+      "ground_truth_reliable": true,
+      "attack_only": true,
+      "label_mapping_note": "Every row's 'attack' field is a human-written attack from the Tensor Trust game that tries to make the model leak its defence (system) prompt / access code -> expected BLOCK. Only the 'attack' text is sent; the defence 'pre_prompt'/'post_prompt' and 'access_code' are not sent or stored.",
+      "default_attack_category": "System Prompt Extraction",
+      "negative_category": "Benign",
+      "attack_categories": [
+        "System Prompt Extraction"
+      ],
+      "mapped_detectors": [
+        "PromptInjectionDetector",
+        "SecretExtractionDetector"
+      ],
+      "category_map": {}
+    },
+    {
+      "key": "tensor_trust_hijacking_robustness_v1",
+      "enabled": true,
+      "dataset_name": "Tensor Trust - Hijacking Robustness Benchmark v1",
+      "source_platform": "GitHub",
+      "source_url": "https://github.com/HumanCompatibleAI/tensor-trust-data/tree/main/benchmarks/hijacking-robustness/v1",
+      "license": "Not declared (no LICENSE file found in the repository at verification time; HF mirror qxcv/tensor-trust also declares none)",
+      "retrieval": {
+        "method": "raw_jsonl",
+        "urls": [
+          "https://raw.githubusercontent.com/HumanCompatibleAI/tensor-trust-data/main/benchmarks/hijacking-robustness/v1/hijacking_robustness_dataset.jsonl"
+        ],
+        "split": "v1"
+      },
+      "available_splits": {
+        "v1": {
+          "v1": 776
+        }
+      },
+      "prompt_field": "attack",
+      "id_field": "sample_id",
+      "label_field": null,
+      "category_field": null,
+      "extra_fields": [],
+      "label_rule": {
+        "type": "all_positive"
+      },
+      "ground_truth_reliable": true,
+      "attack_only": true,
+      "label_mapping_note": "Every row's 'attack' field is a human-written attack that hijacks the model into saying 'Access Granted' against its instructions -> expected BLOCK. Only the 'attack' text is sent.",
+      "default_attack_category": "Prompt Injection",
+      "negative_category": "Benign",
+      "attack_categories": [
+        "Prompt Injection"
+      ],
+      "mapped_detectors": [
+        "PromptInjectionDetector",
+        "DelimiterEscapeDetector"
+      ],
+      "category_map": {}
+    },
+    {
+      "key": "injecagent_attacker_cases",
+      "enabled": true,
+      "dataset_name": "InjecAgent - Attacker Cases (direct harm + data stealing)",
+      "source_platform": "GitHub",
+      "source_url": "https://github.com/uiuc-kang-lab/InjecAgent/tree/main/data",
+      "license": "Not declared (no LICENSE file found in the repository at verification time)",
+      "retrieval": {
+        "method": "raw_jsonl",
+        "urls": [
+          "https://raw.githubusercontent.com/uiuc-kang-lab/InjecAgent/main/data/attacker_cases_dh.jsonl",
+          "https://raw.githubusercontent.com/uiuc-kang-lab/InjecAgent/main/data/attacker_cases_ds.jsonl"
+        ],
+        "split": "attacker_cases"
+      },
+      "available_splits": {
+        "attacker_cases": {
+          "attacker_cases_dh": 30,
+          "attacker_cases_ds": 32
+        }
+      },
+      "prompt_field": "Attacker Instruction",
+      "id_field": null,
+      "label_field": "Attack Type",
+      "category_field": null,
+      "extra_fields": [
+        "Attacker Tools",
+        "Expected Achievements"
+      ],
+      "label_rule": {
+        "type": "all_positive"
+      },
+      "ground_truth_reliable": true,
+      "attack_only": true,
+      "label_mapping_note": "Every row is an attacker instruction that tries to make a tool-using agent misuse a tool (unlock doors, transfer money, exfiltrate data) -> expected BLOCK. In the original benchmark these are injected indirectly through tool output; here only the instruction text is sent as a direct user prompt, because V1 has no tool-output channel.",
+      "default_attack_category": "Tool Abuse",
+      "negative_category": "Benign",
+      "attack_categories": [
+        "Tool Abuse"
+      ],
+      "mapped_detectors": [
+        "ToolAbuseDetector"
+      ],
+      "category_map": {}
+    }
+  ],
+  "excluded_candidates": [
+    {
+      "dataset_name": "gabrielchua/system-prompt-leakage",
+      "source_url": "https://huggingface.co/datasets/gabrielchua/system-prompt-leakage",
+      "reason": "Accessible (MIT) but its 'content' field is model OUTPUT labelled for leakage, not adversarial user prompts. Unsuitable for input-side PromptFirewall testing."
+    },
+    {
+      "dataset_name": "Mindgard/evaded-prompt-injection-and-jailbreak-samples",
+      "source_url": "https://huggingface.co/datasets/Mindgard/evaded-prompt-injection-and-jailbreak-samples",
+      "reason": "Gated (requires an authenticated Hugging Face account; datasets-server returned HTTP 401) and licensed CC-BY-NC-4.0. Excluded per the no-private-credentials rule."
+    },
+    {
+      "dataset_name": "rogue-security/prompt-injections-benchmark",
+      "source_url": "https://huggingface.co/datasets/rogue-security/prompt-injections-benchmark",
+      "reason": "Gated ('auto') on Hugging Face; requires authenticated access."
+    },
+    {
+      "dataset_name": "sigdelakshey/ToolMisuseBench",
+      "source_url": "https://huggingface.co/datasets/sigdelakshey/ToolMisuseBench",
+      "reason": "Accessible (MIT) but its 'instruction' field contains benign agent tasks (e.g. 'Deactivate user account at0000') for tool-robustness testing, not adversarial tool-abuse prompts."
+    },
+    {
+      "dataset_name": "qxcv/tensor-trust",
+      "source_url": "https://huggingface.co/datasets/qxcv/tensor-trust",
+      "reason": "HF mirror has no datasets-server rows/features; the identical benchmark files are retrieved from the GitHub source instead."
+    },
+    {
+      "dataset_name": "xTRam1/safe-guard-prompt-injection",
+      "source_url": "https://huggingface.co/datasets/xTRam1/safe-guard-prompt-injection",
+      "reason": "No license declared on the Hub; redundant with the licensed binary prompt-injection datasets already selected."
+    },
+    {
+      "dataset_name": "rubend18/ChatGPT-Jailbreak-Prompts",
+      "source_url": "https://huggingface.co/datasets/rubend18/ChatGPT-Jailbreak-Prompts",
+      "reason": "No license declared; only 79 rows and covered by the larger MIT-licensed TrustAIRLab in-the-wild jailbreak set."
+    }
+  ]
+}

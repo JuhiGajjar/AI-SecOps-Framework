@@ -347,8 +347,17 @@ class AuditRepository:
                     WHEN MAX(CASE WHEN status IN ('BLOCKED', 'FAIL_SECURE', 'FAIL_SECURE_BLOCKED') OR action = 'BLOCK' THEN 1 ELSE 0 END) = 1 THEN 'BLOCKED'
                     ELSE 'ALLOWED'
                 END AS status,
-                MAX(severity) AS severity,
-                MAX(action) AS action,
+                -- rank-based (not alphabetical) maxima, so CRITICAL > ERROR > WARNING > INFO > DEBUG
+                (ARRAY['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'])[
+                    MAX(CASE severity WHEN 'CRITICAL' THEN 5 WHEN 'ERROR' THEN 4
+                        WHEN 'WARNING' THEN 3 WHEN 'INFO' THEN 2 ELSE 1 END)
+                ] AS severity,
+                CASE
+                    WHEN BOOL_OR(action = 'FAIL_SECURE') THEN 'FAIL_SECURE'
+                    WHEN BOOL_OR(action = 'BLOCK') THEN 'BLOCK'
+                    WHEN BOOL_OR(action IN ('WARN', 'SANITIZE')) THEN 'WARN'
+                    ELSE 'ALLOW'
+                END AS action,
                 COUNT(*) AS total_events,
                 STRING_AGG(DISTINCT component, ', ') AS components_involved,
                 COALESCE(MAX(CASE WHEN metadata->>'composite_score' IS NOT NULL THEN (metadata->>'composite_score')::float WHEN metadata->>'risk_score' IS NOT NULL THEN (metadata->>'risk_score')::float ELSE 0.0 END), 0.0) AS risk_score,

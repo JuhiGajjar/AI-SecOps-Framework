@@ -34,7 +34,7 @@ def render_kpi_metrics(metrics: Dict[str, Any]) -> None:
             value=f"{alw_req:,}",
             delta=f"{(alw_req/tot_req*100):.1f}%" if tot_req > 0 else None,
             delta_color="normal",
-            help="Requests passed cleanly through all 8 security guardrail stages.",
+            help="Prompts that received an ALLOW decision from the 4-stage decision engine.",
         )
 
     with col3:

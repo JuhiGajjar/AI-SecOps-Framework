@@ -1,15 +1,20 @@
 """
-AISecOpsPipeline — Central Orchestrator for AI-SecOps Framework v1.0.
+AISecOpsPipeline — LLM Security Decision Engine (AI-SecOps Framework v1.1).
 
-Coordinates all 8 frozen modules in a strict fail-secure sequence:
-1. Input Validator
-2. Prompt Builder
-3. Prompt Firewall
-4. Risk Engine
-5. Policy Engine
-6. Prompt Hardener
-7. LLM Provider
-8. Output Guard
+Analyzes an incoming prompt and returns an ``ALLOW`` / ``BLOCK`` decision
+through four stages, in a strict fail-secure sequence:
+
+    Input Validator → Prompt Firewall → Risk Engine → Policy Engine → ALLOW / BLOCK
+
+1. Input Validator  — rejects malformed requests (empty, oversized, bad encoding).
+2. Prompt Firewall  — seven detectors (prompt injection, jailbreak, unicode,
+                      encoding, secret extraction, delimiter escape, tool abuse).
+3. Risk Engine      — aggregates findings into a composite risk score/level.
+4. Policy Engine    — applies security policy; a BLOCK/DENY action blocks.
+
+The engine never calls a language model and needs no LLM API key. Prompt
+building, prompt hardening, LLM generation and output guarding were removed
+from the runtime in v1.1 (the code is archived under ``legacy/``).
 """
 
 from __future__ import annotations
@@ -18,10 +23,6 @@ import time
 from typing import Any, Callable, Dict, Optional, Union
 
 from input_validator.input_validator import InputValidator
-from llm.base_provider import BaseLLMProvider
-from llm.prompt_builder import PromptBuilder
-from output_guard.enums import OutputAction
-from output_guard.facade import OutputGuardFacade
 from pipeline.config import PipelineConfig
 from pipeline.context import PipelineContext
 from pipeline.exceptions import (
@@ -29,13 +30,22 @@ from pipeline.exceptions import (
     PipelineConfigurationError,
     PipelineError,
 )
+from pipeline.findings import (
+    AUDIT_SEVERITY,
+    build_explanation,
+    detector_errors,
+    extract_findings,
+    is_triggered,
+    max_severity,
+    recommendations_for,
+    validation_findings,
+)
 from pipeline.logger import PipelineLogger
 from pipeline.request import PipelineRequest
-from pipeline.response import PipelineResponse, PipelineStatus
+from pipeline.response import PipelineResponse, PipelineStatus, SecurityDecision
 from policy_engine.actions import PolicyAction
 from policy_engine.context import RiskContext
 from policy_engine.engine import PolicyEngine
-from prompt_hardener.hardener import PromptHardener
 from risk_engine.engine import RiskEngine
 from risk_engine.enums import RecommendedAction, RiskLevel
 from risk_engine.exceptions import InvalidRiskInputError
@@ -49,9 +59,14 @@ from security.audit_logger import AuditLogger
 from security.normalizer import TextNormalizer
 from security.prompt_firewall import PromptFirewall
 
+#: Ordered stage names of the decision engine (also used by the dashboard).
+PIPELINE_STAGES = ("InputValidator", "PromptFirewall", "RiskEngine", "PolicyEngine")
+
+StageCallback = Callable[[str, str, Dict[str, Any]], None]
+
 
 class NullAuditLogger(AuditLogger):
-    """Fallback silent AuditLogger for PromptFirewall default initialization."""
+    """Fallback silent AuditLogger used when no audit sink is injected."""
 
     def log_event(
         self, event_type: str, request_id: str, details: dict[str, Any]
@@ -61,22 +76,19 @@ class NullAuditLogger(AuditLogger):
 
 class AISecOpsPipeline:
     """
-    Enterprise Orchestrator for AI-SecOps Framework runtime.
+    Orchestrator of the LLM Security Decision Engine.
 
-    Implements zero-business-logic orchestration over frozen security facades.
+    Implements zero-business-logic orchestration over the security facades and
+    returns a :class:`PipelineResponse` carrying the ALLOW/BLOCK decision.
     """
 
     def __init__(
         self,
         config: Optional[PipelineConfig] = None,
         input_validator: Optional[InputValidator] = None,
-        prompt_builder: Optional[PromptBuilder] = None,
         prompt_firewall: Optional[PromptFirewall] = None,
         risk_engine: Optional[RiskEngine] = None,
         policy_engine: Optional[PolicyEngine] = None,
-        prompt_hardener: Optional[PromptHardener] = None,
-        llm_provider: Optional[BaseLLMProvider] = None,
-        output_guard: Optional[OutputGuardFacade] = None,
         logger: Optional[PipelineLogger] = None,
         audit_logger: Optional[AuditLogger] = None,
     ) -> None:
@@ -85,16 +97,45 @@ class AISecOpsPipeline:
         self._logger = logger or PipelineLogger()
         self._audit_logger = audit_logger or NullAuditLogger()
 
-        self._input_validator = input_validator or InputValidator(
-            config=self._config.input_validator_config
-        )
-        self._prompt_builder = prompt_builder or PromptBuilder()
+        if input_validator is not None:
+            self._input_validator = input_validator
+        else:
+            from input_validator.validators import (
+                EmptyValidator,
+                EncodingValidator,
+                LengthValidator,
+            )
+            self._input_validator = InputValidator(
+                config=self._config.input_validator_config,
+                validators=[
+                    EmptyValidator(self._config.input_validator_config),
+                    LengthValidator(self._config.input_validator_config.length),
+                    EncodingValidator(self._config.input_validator_config),
+                ],
+            )
 
         if prompt_firewall is not None:
             self._prompt_firewall = prompt_firewall
         else:
+            from security.detectors import (
+                DelimiterEscapeDetector,
+                EncodingDetector,
+                JailbreakDetector,
+                PromptInjectionDetector,
+                SecretExtractionDetector,
+                ToolAbuseDetector,
+                UnicodeDetector,
+            )
             self._prompt_firewall = PromptFirewall(
-                detectors=[],
+                detectors=[
+                    PromptInjectionDetector(),
+                    JailbreakDetector(),
+                    UnicodeDetector(),
+                    EncodingDetector(),
+                    SecretExtractionDetector(),
+                    DelimiterEscapeDetector(),
+                    ToolAbuseDetector(),
+                ],
                 audit_logger=self._audit_logger,
                 normalizer=TextNormalizer(),
                 fail_secure=self._config.fail_secure_default,
@@ -121,33 +162,20 @@ class AISecOpsPipeline:
         self._policy_engine = policy_engine or PolicyEngine(
             config=self._config.policy_engine_config
         )
-        self._prompt_hardener = prompt_hardener or PromptHardener(
-            config=self._config.prompt_hardener_config
-        )
-        if llm_provider is not None:
-            self._llm_provider = llm_provider
-        else:
-            try:
-                from llm.groq_provider import GroqProvider
-                self._llm_provider = GroqProvider()
-            except ImportError:
-                class DefaultFallbackProvider(BaseLLMProvider):
-                    def generate_response(self, prompt: str) -> str:
-                        return f"[Default Fallback] Completion for prompt: {prompt}"
-                self._llm_provider = DefaultFallbackProvider()
-
-        self._output_guard = output_guard or OutputGuardFacade(
-            config=self._config.output_guard_config
-        )
 
     @property
     def config(self) -> PipelineConfig:
         """Exposes read-only pipeline configuration."""
         return self._config
 
+    @property
+    def stages(self) -> tuple[str, ...]:
+        """Ordered stage names executed by this pipeline."""
+        return PIPELINE_STAGES
+
     def _notify_stage(
         self,
-        callback: Optional[Callable[[str, str, Dict[str, Any]], None]],
+        callback: Optional[StageCallback],
         stage: str,
         status: str,
         details: Optional[Dict[str, Any]] = None,
@@ -161,20 +189,39 @@ class AISecOpsPipeline:
                     f"Stage notification callback failed for stage '{stage}': {exc}"
                 )
 
+    def _run_stage(
+        self,
+        context: PipelineContext,
+        stage: str,
+        handler: Callable[[PipelineContext], None],
+        callback: Optional[StageCallback],
+    ) -> bool:
+        """Runs one stage with notifications. Returns True when the stage blocked."""
+        self._notify_stage(callback, stage, "PROCESSING")
+        handler(context)
+        details: Dict[str, Any] = {"elapsed_ms": context.stage_timings_ms.get(stage, 0.0)}
+        details.update(context.stage_results.get(stage, {}))
+        if context.is_blocked:
+            details["reason"] = context.block_reason
+            self._notify_stage(callback, stage, "BLOCKED", details)
+            return True
+        self._notify_stage(callback, stage, "COMPLETED", details)
+        return False
+
     def execute(
         self,
         request: Union[PipelineRequest, str],
-        stage_callback: Optional[Callable[[str, str, Dict[str, Any]], None]] = None,
+        stage_callback: Optional[StageCallback] = None,
     ) -> PipelineResponse:
         """
-        Executes the end-to-end AI-SecOps security pipeline.
+        Analyzes a prompt and returns the security decision.
 
         Args:
             request: PipelineRequest object or prompt string.
             stage_callback: Optional status observer callback (stage_name, status, details).
 
         Returns:
-            PipelineResponse containing sanitized completion or block details.
+            PipelineResponse with ``decision`` set to ``ALLOW`` or ``BLOCK``.
         """
         if isinstance(request, str):
             pipeline_req = PipelineRequest(user_prompt=request)
@@ -194,166 +241,24 @@ class AISecOpsPipeline:
                 context.request_id,
                 {
                     "component": "AISecOpsPipeline",
-                    "message": "Pipeline execution started.",
+                    "message": "Security analysis started.",
                     "action": "EXECUTE",
                     "status": "SUCCESS",
                     "user_id": context.request.user_id,
-                    "provider_name": context.request.provider_name,
                 },
             )
 
-            # -----------------------------------------------------------------
-            # Stage 1: Input Validation
-            # -----------------------------------------------------------------
-            self._notify_stage(stage_callback, "InputValidator", "PROCESSING")
-            self._execute_input_validation(context)
-            if context.is_blocked:
-                self._notify_stage(
-                    stage_callback,
-                    "InputValidator",
-                    "BLOCKED",
-                    {
-                        "reason": context.block_reason,
-                        "elapsed_ms": context.stage_timings_ms.get("InputValidator", 0.0),
-                    },
-                )
-                return self._handle_early_exit(context)
-            self._notify_stage(
-                stage_callback,
-                "InputValidator",
-                "COMPLETED",
-                {"elapsed_ms": context.stage_timings_ms.get("InputValidator", 0.0)},
+            stages = (
+                ("InputValidator", self._execute_input_validation),
+                ("PromptFirewall", self._execute_prompt_firewall),
+                ("RiskEngine", self._execute_risk_engine),
+                ("PolicyEngine", self._execute_policy_engine),
             )
+            for stage_name, handler in stages:
+                if self._run_stage(context, stage_name, handler, stage_callback):
+                    return self._build_response(context)
 
-            # -----------------------------------------------------------------
-            # Stage 2: Prompt Building
-            # -----------------------------------------------------------------
-            self._notify_stage(stage_callback, "PromptBuilder", "PROCESSING")
-            self._execute_prompt_builder(context)
-            self._notify_stage(
-                stage_callback,
-                "PromptBuilder",
-                "COMPLETED",
-                {"elapsed_ms": context.stage_timings_ms.get("PromptBuilder", 0.0)},
-            )
-
-            # -----------------------------------------------------------------
-            # Stage 3: Prompt Firewall Verification
-            # -----------------------------------------------------------------
-            self._notify_stage(stage_callback, "PromptFirewall", "PROCESSING")
-            self._execute_prompt_firewall(context)
-            if context.is_blocked:
-                self._notify_stage(
-                    stage_callback,
-                    "PromptFirewall",
-                    "BLOCKED",
-                    {
-                        "reason": context.block_reason,
-                        "elapsed_ms": context.stage_timings_ms.get("PromptFirewall", 0.0),
-                    },
-                )
-                return self._handle_early_exit(context)
-            self._notify_stage(
-                stage_callback,
-                "PromptFirewall",
-                "COMPLETED",
-                {"elapsed_ms": context.stage_timings_ms.get("PromptFirewall", 0.0)},
-            )
-
-            # -----------------------------------------------------------------
-            # Stage 4: Risk Engine Evaluation
-            # -----------------------------------------------------------------
-            self._notify_stage(stage_callback, "RiskEngine", "PROCESSING")
-            self._execute_risk_engine(context)
-            risk_score = (
-                getattr(context.risk_assessment, "composite_score", 0.0)
-                if context.risk_assessment
-                else 0.0
-            )
-            self._notify_stage(
-                stage_callback,
-                "RiskEngine",
-                "COMPLETED",
-                {
-                    "elapsed_ms": context.stage_timings_ms.get("RiskEngine", 0.0),
-                    "risk_score": risk_score,
-                },
-            )
-
-            # -----------------------------------------------------------------
-            # Stage 5: Policy Engine Enforcement
-            # -----------------------------------------------------------------
-            self._notify_stage(stage_callback, "PolicyEngine", "PROCESSING")
-            self._execute_policy_engine(context)
-            if context.is_blocked:
-                self._notify_stage(
-                    stage_callback,
-                    "PolicyEngine",
-                    "BLOCKED",
-                    {
-                        "reason": context.block_reason,
-                        "elapsed_ms": context.stage_timings_ms.get("PolicyEngine", 0.0),
-                    },
-                )
-                return self._handle_early_exit(context)
-            self._notify_stage(
-                stage_callback,
-                "PolicyEngine",
-                "COMPLETED",
-                {"elapsed_ms": context.stage_timings_ms.get("PolicyEngine", 0.0)},
-            )
-
-            # -----------------------------------------------------------------
-            # Stage 6: Prompt Hardener
-            # -----------------------------------------------------------------
-            self._notify_stage(stage_callback, "PromptHardener", "PROCESSING")
-            self._execute_prompt_hardener(context)
-            self._notify_stage(
-                stage_callback,
-                "PromptHardener",
-                "COMPLETED",
-                {"elapsed_ms": context.stage_timings_ms.get("PromptHardener", 0.0)},
-            )
-
-            # -----------------------------------------------------------------
-            # Stage 7: LLM Provider Execution
-            # -----------------------------------------------------------------
-            self._notify_stage(stage_callback, "LLMProvider", "PROCESSING")
-            self._execute_llm_provider(context)
-            self._notify_stage(
-                stage_callback,
-                "LLMProvider",
-                "COMPLETED",
-                {"elapsed_ms": context.stage_timings_ms.get("LLMProvider", 0.0)},
-            )
-
-            # -----------------------------------------------------------------
-            # Stage 8: Output Guard Verification & Sanitization
-            # -----------------------------------------------------------------
-            self._notify_stage(stage_callback, "OutputGuard", "PROCESSING")
-            self._execute_output_guard(context)
-            if context.is_blocked:
-                self._notify_stage(
-                    stage_callback,
-                    "OutputGuard",
-                    "BLOCKED",
-                    {
-                        "reason": context.block_reason,
-                        "elapsed_ms": context.stage_timings_ms.get("OutputGuard", 0.0),
-                    },
-                )
-                return self._handle_early_exit(context)
-            self._notify_stage(
-                stage_callback,
-                "OutputGuard",
-                "COMPLETED",
-                {"elapsed_ms": context.stage_timings_ms.get("OutputGuard", 0.0)},
-            )
-
-            # -----------------------------------------------------------------
-            # Stage 9: Final Response Assembly
-            # -----------------------------------------------------------------
-            return self._build_final_response(context)
+            return self._build_response(context)
 
         except PipelineError as pe:
             self._logger.error(
@@ -418,6 +323,13 @@ class AISecOpsPipeline:
                 context.block_reason = "; ".join(err_msgs) or "Input validation checks failed."
                 self._logger.log_stage_block(stage, context.request_id, context.block_reason)
 
+            results = list(getattr(val_resp, "results", []) or [])
+            context.stage_results[stage] = {
+                "status": "BLOCKED" if context.is_blocked else "PASSED",
+                "checks_run": len(results),
+                "failed_checks": [r.validator_name for r in results if not r.is_valid],
+            }
+
             self._record_audit(
                 "INPUT_VALIDATION",
                 context.request_id,
@@ -436,38 +348,6 @@ class AISecOpsPipeline:
                 ) from exc
             raise
 
-    def _execute_prompt_builder(self, context: PipelineContext) -> None:
-        stage = "PromptBuilder"
-        self._logger.log_stage_start(stage, context.request_id)
-        t0 = time.perf_counter()
-
-        try:
-            draft_prompt = self._prompt_builder.build_prompt(
-                context.request.user_prompt
-            )
-            context.draft_prompt = draft_prompt
-            context.record_stage_timing(stage, (time.perf_counter() - t0) * 1000.0)
-            self._logger.log_stage_complete(
-                stage, context.request_id, context.stage_timings_ms[stage]
-            )
-            self._record_audit(
-                "PIPELINE_EVENT",
-                context.request_id,
-                {
-                    "component": stage,
-                    "message": "Prompt building completed.",
-                    "action": "ALLOW",
-                    "status": "SUCCESS",
-                    "elapsed_ms": context.stage_timings_ms.get(stage, 0.0),
-                },
-            )
-        except Exception as exc:
-            if self._config.fail_secure_default:
-                raise FailSecurePipelineError(
-                    f"PromptBuilder failed: {exc}", original_exception=exc, stage=stage
-                ) from exc
-            raise
-
     def _execute_prompt_firewall(self, context: PipelineContext) -> None:
         stage = "PromptFirewall"
         self._logger.log_stage_start(stage, context.request_id)
@@ -483,14 +363,36 @@ class AISecOpsPipeline:
             self._logger.log_stage_complete(
                 stage, context.request_id, context.stage_timings_ms[stage]
             )
+
+            results = list(getattr(firewall_resp, "results", []) or [])
+            triggered = [r for r in results if is_triggered(r)]
+            errored = detector_errors(firewall_resp)
+            for name in errored:
+                context.add_warning(f"Detector {name} reported an execution error.")
+            fired = sorted({r.detector_name for r in triggered})
+            context.stage_results[stage] = {
+                "status": "THREATS_DETECTED" if triggered else "CLEAN",
+                "detectors_run": len(results),
+                "detectors_triggered": fired,
+                "detector_errors": errored,
+                "findings": len(triggered),
+            }
+            # The firewall reports evidence only; blocking is the Policy Engine's job.
             self._record_audit(
                 "PROMPT_FIREWALL",
                 context.request_id,
                 {
                     "component": stage,
-                    "message": context.block_reason or "Prompt firewall verification completed.",
-                    "action": "BLOCK" if context.is_blocked else "ALLOW",
-                    "status": "BLOCKED" if context.is_blocked else "SUCCESS",
+                    "message": (
+                        f"{len(triggered)} finding(s) from: {', '.join(fired)}"
+                        if triggered
+                        else "Prompt firewall found no threats."
+                    ),
+                    "action": "WARN" if triggered else "ALLOW",
+                    "status": "SUCCESS",
+                    "severity": AUDIT_SEVERITY[max_severity(extract_findings(firewall_resp))],
+                    "detector_severity": max_severity(extract_findings(firewall_resp)),
+                    "detectors_triggered": fired,
                     "elapsed_ms": context.stage_timings_ms.get(stage, 0.0),
                 },
             )
@@ -548,6 +450,15 @@ class AISecOpsPipeline:
 
             context.risk_assessment = risk_assessment
             context.record_stage_timing(stage, (time.perf_counter() - t0) * 1000.0)
+            context.stage_results[stage] = {
+                "status": "SCORED",
+                "risk_score": round(float(getattr(risk_assessment, "composite_score", 0.0)), 4),
+                "risk_level": _enum_str(getattr(risk_assessment, "risk_level", "LOW")),
+                "recommended_action": _enum_str(
+                    getattr(risk_assessment, "recommended_action", "ALLOW")
+                ),
+                "evidence_sources": len(sources),
+            }
             self._logger.log_stage_complete(
                 stage, context.request_id, context.stage_timings_ms[stage]
             )
@@ -579,7 +490,7 @@ class AISecOpsPipeline:
         try:
             risk_ctx = RiskContext.from_risk_response(
                 request_id=context.request_id,
-                original_prompt=context.draft_prompt or context.request.user_prompt,
+                original_prompt=context.request.user_prompt,
                 risk_response=context.risk_assessment,
                 metadata={"user_id": context.request.user_id},
             )
@@ -597,18 +508,33 @@ class AISecOpsPipeline:
                 action_val.value if hasattr(action_val, "value") else str(action_val)
             ).upper()
 
-            if action_str in ("DENY", "BLOCK"):
+            sanitize_blocks = action_str == "SANITIZE" and self._config.block_on_sanitize
+            if action_str in ("DENY", "BLOCK") or sanitize_blocks:
                 context.is_blocked = True
                 context.blocked_by = stage
                 context.block_reason = (
                     getattr(policy_decision, "reason", None)
                     or f"Request blocked by PolicyEngine decision: {action_str}"
                 )
+                if sanitize_blocks:
+                    context.block_reason += (
+                        " [Policy action SANITIZE: v1.1 has no prompt-sanitization stage, "
+                        "so the request is blocked (fail closed).]"
+                    )
                 self._logger.log_stage_block(stage, context.request_id, context.block_reason)
-            elif action_str == "WARN":
+            elif action_str in ("WARN", "SANITIZE"):
+                # Advisory only (WARN, or SANITIZE with block_on_sanitize=False).
                 context.add_warning(
-                    f"PolicyEngine WARN: {getattr(policy_decision, 'reason', 'Policy warning triggered.')}"
+                    f"PolicyEngine {action_str}: "
+                    f"{getattr(policy_decision, 'reason', 'Policy advisory triggered.')}"
                 )
+
+            context.stage_results[stage] = {
+                "status": "BLOCKED" if context.is_blocked else "ALLOWED",
+                "action": action_str,
+                "rule_triggered": str(getattr(policy_decision, "rule_triggered", "") or ""),
+                "reason": str(getattr(policy_decision, "reason", "") or ""),
+            }
 
             self._record_audit(
                 "POLICY_DECISION",
@@ -618,6 +544,8 @@ class AISecOpsPipeline:
                     "message": context.block_reason or f"Policy evaluation completed ({action_str}).",
                     "action": "BLOCK" if context.is_blocked else "ALLOW",
                     "status": "BLOCKED" if context.is_blocked else "SUCCESS",
+                    "policy_action": action_str,
+                    "rule_triggered": context.stage_results[stage]["rule_triggered"],
                     "elapsed_ms": context.stage_timings_ms.get(stage, 0.0),
                 },
             )
@@ -628,174 +556,102 @@ class AISecOpsPipeline:
                 ) from exc
             raise
 
-    def _execute_prompt_hardener(self, context: PipelineContext) -> None:
-        stage = "PromptHardener"
-        self._logger.log_stage_start(stage, context.request_id)
-        t0 = time.perf_counter()
-
-        try:
-            hardening_res = self._prompt_hardener.harden(
-                original_prompt=context.draft_prompt or context.request.user_prompt,
-                risk_context=context.risk_context,
-                policy_decision=context.policy_decision,
-            )
-            context.hardening_result = hardening_res
-            context.hardened_prompt = (
-                getattr(hardening_res, "hardened_prompt", None)
-                or context.draft_prompt
-                or context.request.user_prompt
-            )
-            context.record_stage_timing(stage, (time.perf_counter() - t0) * 1000.0)
-            self._logger.log_stage_complete(
-                stage, context.request_id, context.stage_timings_ms[stage]
-            )
-            self._record_audit(
-                "PROMPT_HARDENING",
-                context.request_id,
-                {
-                    "component": stage,
-                    "message": "Prompt hardening completed.",
-                    "action": "HARDEN" if context.hardened_prompt != context.draft_prompt else "ALLOW",
-                    "status": "SUCCESS",
-                    "elapsed_ms": context.stage_timings_ms.get(stage, 0.0),
-                },
-            )
-        except Exception as exc:
-            if self._config.fail_secure_default:
-                raise FailSecurePipelineError(
-                    f"PromptHardener failed: {exc}", original_exception=exc, stage=stage
-                ) from exc
-            raise
-
-    def _execute_llm_provider(self, context: PipelineContext) -> None:
-        stage = "LLMProvider"
-        self._logger.log_stage_start(stage, context.request_id)
-        t0 = time.perf_counter()
-
-        try:
-            prompt_to_send = context.hardened_prompt or context.draft_prompt or context.request.user_prompt
-            raw_output = self._llm_provider.generate_response(prompt_to_send)
-            context.raw_llm_output = raw_output or ""
-            context.record_stage_timing(stage, (time.perf_counter() - t0) * 1000.0)
-            self._logger.log_stage_complete(
-                stage, context.request_id, context.stage_timings_ms[stage]
-            )
-            self._record_audit(
-                "LLM_RESPONSE",
-                context.request_id,
-                {
-                    "component": stage,
-                    "message": "LLM response generation completed.",
-                    "action": "EXECUTE",
-                    "status": "SUCCESS",
-                    "provider_name": context.request.provider_name,
-                    "elapsed_ms": context.stage_timings_ms.get(stage, 0.0),
-                },
-            )
-        except Exception as exc:
-            if self._config.fail_secure_default:
-                raise FailSecurePipelineError(
-                    f"LLMProvider generation failed: {exc}", original_exception=exc, stage=stage
-                ) from exc
-            raise
-
-    def _execute_output_guard(self, context: PipelineContext) -> None:
-        stage = "OutputGuard"
-        self._logger.log_stage_start(stage, context.request_id)
-        t0 = time.perf_counter()
-
-        try:
-            og_result = self._output_guard.guard_output(context.raw_llm_output)
-            context.output_guard_result = og_result
-            context.record_stage_timing(stage, (time.perf_counter() - t0) * 1000.0)
-            self._logger.log_stage_complete(
-                stage, context.request_id, context.stage_timings_ms[stage]
-            )
-
-            action_val = getattr(og_result, "action_taken", OutputAction.ALLOW)
-            action_str = (
-                action_val.value if hasattr(action_val, "value") else str(action_val)
-            ).upper()
-
-            if action_str in ("BLOCK", "DENY"):
-                context.is_blocked = True
-                context.blocked_by = stage
-                context.block_reason = "LLM response blocked by Output Guard security rules."
-                self._logger.log_stage_block(stage, context.request_id, context.block_reason)
-            else:
-                context.final_output_text = (
-                    getattr(og_result, "sanitized_output", None)
-                    or context.raw_llm_output
-                )
-
-            self._record_audit(
-                "OUTPUT_GUARD",
-                context.request_id,
-                {
-                    "component": stage,
-                    "message": context.block_reason or "Output guard verification passed.",
-                    "action": "BLOCK" if context.is_blocked else ("SANITIZE" if getattr(og_result, "applied_sanitizers", []) else "ALLOW"),
-                    "status": "BLOCKED" if context.is_blocked else "SUCCESS",
-                    "elapsed_ms": context.stage_timings_ms.get(stage, 0.0),
-                },
-            )
-        except Exception as exc:
-            if self._config.fail_secure_default:
-                raise FailSecurePipelineError(
-                    f"OutputGuard failed: {exc}", original_exception=exc, stage=stage
-                ) from exc
-            raise
-
     # =========================================================================
-    # Early Exit, Fail-Secure, and Response Builders
+    # Response Builders
     # =========================================================================
 
-    def _handle_early_exit(self, context: PipelineContext) -> PipelineResponse:
-        """Handles early termination due to guardrail blocks or security policy rules."""
+    def _build_response(self, context: PipelineContext) -> PipelineResponse:
+        """Assembles the ALLOW/BLOCK response from the completed (or halted) stages."""
         total_time = context.total_elapsed_ms()
         risk_score = 0.0
         risk_level = "LOW"
+        if context.risk_assessment is not None:
+            risk_score = float(getattr(context.risk_assessment, "composite_score", 0.0))
+            risk_level = _enum_str(getattr(context.risk_assessment, "risk_level", "LOW"))
 
-        if context.risk_assessment:
-            risk_score = getattr(context.risk_assessment, "composite_score", 0.0)
-            risk_level_obj = getattr(context.risk_assessment, "risk_level", "LOW")
-            risk_level = (
-                risk_level_obj.value
-                if hasattr(risk_level_obj, "value")
-                else str(risk_level_obj)
-            )
-
-        self._logger.warning(
-            f"Pipeline terminated early. Blocked by: {context.blocked_by}. Reason: {context.block_reason}",
-            request_id=context.request_id,
+        findings = validation_findings(context.validation_response) + extract_findings(
+            context.firewall_response
         )
+        policy = context.stage_results.get("PolicyEngine", {})
+        policy_action = policy.get("action", "BLOCK" if context.is_blocked else "ALLOW")
+        decision = SecurityDecision.BLOCK if context.is_blocked else SecurityDecision.ALLOW
+        explanation = build_explanation(
+            decision=decision.value,
+            findings=findings,
+            risk_score=risk_score,
+            risk_level=risk_level,
+            policy_action=policy_action,
+            policy_reason=policy.get("reason", ""),
+            blocked_by=context.blocked_by,
+            block_reason=context.block_reason,
+        )
+        for stage in PIPELINE_STAGES:
+            context.stage_results.setdefault(stage, {"status": "SKIPPED"})
+
+        if context.is_blocked:
+            self._logger.warning(
+                f"Prompt BLOCKED by {context.blocked_by}: {context.block_reason}",
+                request_id=context.request_id,
+            )
+        else:
+            self._logger.info(
+                f"Prompt ALLOWED in {total_time:.2f} ms.", request_id=context.request_id
+            )
 
         self._record_audit(
             "PIPELINE_EVENT",
             context.request_id,
             {
                 "component": "AISecOpsPipeline",
-                "message": f"Pipeline early exit blocked by {context.blocked_by}: {context.block_reason}",
-                "action": "BLOCK",
-                "status": "BLOCKED",
+                "message": f"Decision {decision.value}: {explanation}"[:1000],
+                "action": decision.value,
+                "status": "BLOCKED" if context.is_blocked else "SUCCESS",
+                "severity": AUDIT_SEVERITY[max_severity(findings)],
+                "detector_severity": max_severity(findings),
+                "decision": decision.value,
                 "blocked_by": context.blocked_by,
                 "block_reason": context.block_reason,
+                "risk_score": risk_score,
+                "detectors_triggered": sorted({f["detector"] for f in findings}),
+                "total_execution_time_ms": total_time,
+                # Compact scan record so the dashboard can show previous scan results.
+                "scan_result": {
+                    "prompt_preview": context.request.user_prompt[:200],
+                    "risk_level": risk_level,
+                    "policy_action": policy_action,
+                    "policy_rule": policy.get("rule_triggered", ""),
+                    "findings": [
+                        {k: f[k] for k in ("detector", "threat_type", "severity", "rule_id",
+                                           "rule_name", "matched_text", "owasp")}
+                        for f in findings
+                    ],
+                    "explanation": explanation,
+                    "stage_timings_ms": dict(context.stage_timings_ms),
+                },
             },
         )
 
         return PipelineResponse(
             request_id=context.request_id,
-            status=PipelineStatus.BLOCKED,
-            success=False,
-            blocked=True,
+            decision=decision,
+            status=PipelineStatus.BLOCKED if context.is_blocked else PipelineStatus.SUCCESS,
+            success=not context.is_blocked,
+            blocked=context.is_blocked,
             blocked_by=context.blocked_by,
-            output_text=f"[BLOCKED] Request halted by {context.blocked_by}: {context.block_reason}",
+            block_reason=context.block_reason,
             risk_score=risk_score,
             risk_level=risk_level,
+            severity=max_severity(findings),
+            policy_action=policy_action,
+            policy_rule=policy.get("rule_triggered", ""),
+            findings=findings,
+            recommendations=recommendations_for(findings),
+            explanation=explanation,
             warnings=list(context.warnings),
             total_execution_time_ms=total_time,
             stage_timings_ms=dict(context.stage_timings_ms),
-            metadata={"block_reason": context.block_reason, "early_exit": True},
+            stage_results={k: dict(v) for k, v in context.stage_results.items()},
+            metadata={"early_exit": context.blocked_by == "InputValidator"},
         )
 
     def _handle_fail_secure(
@@ -804,8 +660,9 @@ class AISecOpsPipeline:
         error: Exception,
         stage: str = "Unknown",
     ) -> PipelineResponse:
-        """Handles fail-secure fallback when unhandled runtime errors occur."""
+        """Fail-secure boundary: any internal failure results in a BLOCK decision."""
         total_time = context.total_elapsed_ms()
+        context.fail_secure_triggered = True
         self._logger.error(
             f"Fail-Secure boundary invoked at stage '{stage}'. Execution halted safely.",
             request_id=context.request_id,
@@ -825,82 +682,43 @@ class AISecOpsPipeline:
             },
         )
 
+        failed_stage = getattr(error, "stage", None) or stage
+        stage_results = {k: dict(v) for k, v in context.stage_results.items()}
+        if failed_stage in PIPELINE_STAGES:
+            stage_results[failed_stage] = {"status": "ERROR", "error": str(error)}
+        for name in PIPELINE_STAGES:
+            stage_results.setdefault(name, {"status": "SKIPPED"})
+        reason = (
+            "Request blocked due to a framework security constraint or internal "
+            f"component failure at stage '{stage}'."
+        )
         return PipelineResponse(
             request_id=context.request_id,
+            decision=SecurityDecision.BLOCK,
             status=PipelineStatus.FAIL_SECURE_BLOCKED,
             success=False,
             blocked=True,
             blocked_by=stage,
-            output_text="[FAIL-SECURE] Request blocked due to a framework security constraint or internal component failure.",
+            block_reason=reason,
             risk_score=1.0,
             risk_level="CRITICAL",
+            severity="CRITICAL",
+            policy_action="BLOCK",
+            policy_rule="FAIL_SECURE",
+            findings=extract_findings(context.firewall_response),
+            recommendations=[
+                "Investigate the failing component; the engine fails closed (BLOCK) "
+                "whenever a security stage cannot complete."
+            ],
+            explanation=f"Prompt blocked by the fail-secure boundary. {reason}",
             warnings=list(context.warnings),
             total_execution_time_ms=total_time,
             stage_timings_ms=dict(context.stage_timings_ms),
+            stage_results=stage_results,
             metadata={"fail_secure": True, "failed_stage": stage, "error": str(error)},
         )
 
-    def _build_final_response(self, context: PipelineContext) -> PipelineResponse:
-        """Assembles the final PipelineResponse for successful executions."""
-        total_time = context.total_elapsed_ms()
-        risk_score = 0.0
-        risk_level = "LOW"
 
-        if context.risk_assessment:
-            risk_score = getattr(context.risk_assessment, "composite_score", 0.0)
-            risk_level_obj = getattr(context.risk_assessment, "risk_level", "LOW")
-            risk_level = (
-                risk_level_obj.value
-                if hasattr(risk_level_obj, "value")
-                else str(risk_level_obj)
-            )
-
-        hardening_applied = []
-        if context.hardening_result:
-            hardening_applied = list(
-                getattr(context.hardening_result, "applied_injectors", [])
-            )
-
-        sanitization_applied = []
-        if context.output_guard_result:
-            sanitization_applied = list(
-                getattr(context.output_guard_result, "applied_sanitizers", [])
-            )
-
-        self._logger.info(
-            f"Pipeline completed successfully in {total_time:.2f} ms.",
-            request_id=context.request_id,
-        )
-
-        self._record_audit(
-            "PIPELINE_EVENT",
-            context.request_id,
-            {
-                "component": "AISecOpsPipeline",
-                "message": f"Pipeline execution completed successfully in {total_time:.2f} ms.",
-                "action": "ALLOW",
-                "status": "SUCCESS",
-                "total_execution_time_ms": total_time,
-                "risk_score": risk_score,
-            },
-        )
-
-        return PipelineResponse(
-            request_id=context.request_id,
-            status=PipelineStatus.SUCCESS,
-            success=True,
-            blocked=False,
-            blocked_by=None,
-            output_text=context.final_output_text or context.raw_llm_output,
-            risk_score=risk_score,
-            risk_level=risk_level,
-            warnings=list(context.warnings),
-            applied_hardening=hardening_applied,
-            applied_sanitization=sanitization_applied,
-            total_execution_time_ms=total_time,
-            stage_timings_ms=dict(context.stage_timings_ms),
-            metadata={
-                "has_hardening": len(hardening_applied) > 0,
-                "has_sanitization": len(sanitization_applied) > 0,
-            },
-        )
+def _enum_str(value: Any) -> str:
+    """Upper-case string form of an enum or plain value."""
+    return str(getattr(value, "value", value)).upper()

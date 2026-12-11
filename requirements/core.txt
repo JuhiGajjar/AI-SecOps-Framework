@@ -1,0 +1,9 @@
+# AI-SecOps v1.1 — core LLM Security Decision Engine
+# Input Validator -> Prompt Firewall -> Risk Engine -> Policy Engine -> ALLOW / BLOCK
+# No LLM SDK and no LLM API key are required.
+python-dotenv>=1.0.0
+pydantic>=2.0.0
+pydantic-settings>=2.0.0
+PyYAML>=6.0
+# PostgreSQL audit logging (database/ package, main.py, dashboard audit views)
+psycopg2-binary>=2.9.0

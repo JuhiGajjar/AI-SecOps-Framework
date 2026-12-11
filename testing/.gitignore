@@ -1,0 +1,4 @@
+# Intermediate per-sample checkpoints (used by --resume) and archived previous results
+.checkpoints/
+archive/
+__pycache__/
