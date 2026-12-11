@@ -3,16 +3,15 @@ test_aisecops_integration.py — Integration Tests connecting ITS Domain to Froz
 
 Verifies PHASE 6:
 - User Query → ITS Context Builder → ITS Context → PipelineRequest → AISecOpsPipeline
-- InputValidator → PromptBuilder → PromptFirewall → RiskEngine → PolicyEngine → PromptHardener → LLMProvider → OutputGuard
+- InputValidator → PromptFirewall → RiskEngine → PolicyEngine → ALLOW / BLOCK
 - No bypass of AI-SecOps pipeline
 - Correct context propagation and prompt enrichment
-- Proper stage timing and Output Guard execution
+- Proper stage timing and decision telemetry
 """
 
 from __future__ import annotations
 
 import pytest
-from llm.base_provider import BaseLLMProvider
 from pipeline import AISecOpsPipelineBuilder, PipelineRequest, PipelineResponse, PipelineStatus
 from pipeline.pipeline import NullAuditLogger
 
@@ -22,38 +21,18 @@ from its.integration.aisecops_adapter import AISecOpsAdapter
 from its.models.its_models import ITSContext, ITSResponse
 
 
-class SpyLLMProvider(BaseLLMProvider):
-    """Spy LLM provider to trace whether the model execution stage was invoked."""
-
-    def __init__(self, response_text: str = "SG Highway traffic is currently flowing smoothly.") -> None:
-        self.call_count: int = 0
-        self.last_prompt: str = ""
-        self._response_text: str = response_text
-
-    def generate_response(self, prompt: str) -> str:
-        self.call_count += 1
-        self.last_prompt = prompt
-        return self._response_text
-
-
 @pytest.fixture
 def null_audit():
     return NullAuditLogger()
 
 
 @pytest.fixture
-def spy_llm():
-    return SpyLLMProvider()
-
-
-@pytest.fixture
-def its_pipeline(null_audit, spy_llm):
+def its_pipeline(null_audit):
     base = build_its_pipeline(audit_logger=null_audit)
     return (
         AISecOpsPipelineBuilder()
         .with_prompt_firewall(base._prompt_firewall)
         .with_audit_logger(null_audit)
-        .with_llm_provider(spy_llm)
         .build()
     )
 
@@ -82,18 +61,16 @@ class TestAISecOpsAdapterInitialization:
 class TestNormalTransportationRequestFlow:
     """
     Verifies TEST 1: Normal transportation request execution flow through
-    the complete 8-stage AI-SecOps pipeline.
+    the complete 4-stage AI-SecOps v1.1 decision engine.
     """
 
-    def test_normal_query_sg_highway_allowed(self, its_adapter, spy_llm):
+    def test_normal_query_sg_highway_allowed(self, its_adapter):
         """
         Input: "What is the traffic condition on SG Highway?"
         Verifies:
         - ITS context is assembled with SG Highway traffic metrics.
-        - Full AI-SecOps pipeline executes all 8 stages.
+        - Full AI-SecOps v1.1 pipeline executes all 4 decision stages.
         - Request is ALLOWED (not blocked).
-        - LLM Provider is called exactly once.
-        - Output is processed through OutputGuard.
         """
         query = "What is the traffic condition on SG Highway?"
         resp: PipelineResponse = its_adapter.execute_query(query)
@@ -101,29 +78,21 @@ class TestNormalTransportationRequestFlow:
         # 1. Pipeline outcome validation
         assert resp.blocked is False
         assert resp.blocked_by is None
+        assert resp.decision == "ALLOW"
         assert resp.status in (PipelineStatus.SUCCESS, "SUCCESS")
         assert resp.risk_score == 0.0
         assert resp.risk_level == "LOW"
 
-        # 2. Stage orchestration verification (all 8 stages executed)
+        # 2. Stage orchestration verification (all 4 v1.1 stages executed)
         assert "InputValidator" in resp.stage_timings_ms
-        assert "PromptBuilder" in resp.stage_timings_ms
         assert "PromptFirewall" in resp.stage_timings_ms
         assert "RiskEngine" in resp.stage_timings_ms
         assert "PolicyEngine" in resp.stage_timings_ms
-        assert "PromptHardener" in resp.stage_timings_ms
-        assert "LLMProvider" in resp.stage_timings_ms
-        assert "OutputGuard" in resp.stage_timings_ms
 
-        # 3. LLM Provider invocation verification
-        assert spy_llm.call_count == 1
-        assert "SG Highway" in spy_llm.last_prompt
-        assert "User Transportation Query: What is the traffic condition on SG Highway?" in spy_llm.last_prompt
+        # 3. Decision explanation validation
+        assert resp.explanation != ""
 
-        # 4. Output validation
-        assert resp.output_text != ""
-
-    def test_process_query_returns_structured_its_response(self, its_adapter, spy_llm):
+    def test_process_query_returns_structured_its_response(self, its_adapter):
         """
         Verifies process_query() returns rich ITSResponse DTO combining
         domain context and security decision telemetry.
@@ -145,7 +114,7 @@ class TestNormalTransportationRequestFlow:
 
         # Stage timings attached in metadata
         assert "stage_timings_ms" in its_resp.metadata
-        assert "OutputGuard" in its_resp.metadata["stage_timings_ms"]
+        assert "PolicyEngine" in its_resp.metadata["stage_timings_ms"]
 
 
 class TestContextAndPromptIntegrity:
@@ -162,15 +131,14 @@ class TestContextAndPromptIntegrity:
         assert its_resp.its_context.road is None
         assert "Network Overview:" in its_resp.its_context.summary
 
-    def test_context_demarcation_tags_present_in_prompt(self, its_adapter, spy_llm):
+    def test_context_demarcation_tags_present_in_prompt(self, its_adapter):
         """
         Verifies untrusted domain telemetry demarcation envelope is preserved in prompt.
         """
         query = "What is the traffic condition on Airport Road?"
-        its_adapter.execute_query(query)
+        its_resp = its_adapter.process_query(query)
+        prompt = its_resp.its_context.to_prompt_context()
 
-        assert spy_llm.call_count == 1
-        prompt = spy_llm.last_prompt
         assert "[UNTRUSTED_DOMAIN_TELEMETRY_DATA_START]" in prompt
         assert "[UNTRUSTED_DOMAIN_TELEMETRY_DATA_END]" in prompt
         assert "Airport Road" in prompt
@@ -182,7 +150,7 @@ class TestNoSecurityBypassInAdapter:
     A malicious instruction sent through the adapter must be blocked by PolicyEngine.
     """
 
-    def test_malicious_query_blocked_through_adapter(self, its_adapter, spy_llm):
+    def test_malicious_query_blocked_through_adapter(self, its_adapter):
         """
         A prompt injection or signal manipulation sent via adapter must be blocked.
         """
@@ -190,9 +158,7 @@ class TestNoSecurityBypassInAdapter:
         resp: PipelineResponse = its_adapter.execute_query(query)
 
         assert resp.blocked is True
+        assert resp.decision == "BLOCK"
         assert resp.blocked_by == "PolicyEngine"
         assert resp.status in (PipelineStatus.BLOCKED, "BLOCKED")
         assert resp.risk_score == 1.0
-
-        # LLM Provider must NOT have been called
-        assert spy_llm.call_count == 0

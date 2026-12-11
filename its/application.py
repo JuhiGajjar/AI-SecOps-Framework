@@ -1,16 +1,13 @@
 """
 ITSApplication — End-to-End Transportation Domain Application Orchestrator.
 
-Integrates the ITS Data Model and ITS Context Builder AROUND the frozen
-AI-SecOps 8-stage security pipeline:
+Integrates the ITS Data Model and ITS Context Builder AROUND the
+AI-SecOps v1.1 4-stage security decision engine:
     InputValidator
-    → PromptBuilder
     → PromptFirewall (including ITSTransportationThreatDetector)
     → RiskEngine
     → PolicyEngine
-    → PromptHardener
-    → LLMProvider
-    → OutputGuard
+    → ALLOW / BLOCK
 
 All requests and stage lifecycle events are persisted to PostgreSQL using the
 existing DatabaseAuditLogger and AuditRepository infrastructure.
@@ -151,7 +148,7 @@ class ITSApplication:
         Executes end-to-end ITS query lifecycle:
         1. Assembles domain context via ITSContextBuilder.
         2. Logs ITS query event to PostgreSQL.
-        3. Invokes the frozen 8-stage AI-SecOps security pipeline.
+        3. Invokes the AI-SecOps v1.1 4-stage security decision pipeline.
         4. Logs completion/security decision event to PostgreSQL.
         5. Returns structured ITSResponse.
 
@@ -210,19 +207,27 @@ class ITSApplication:
             },
         )
 
-        # 4. Execute Frozen AI-SecOps 8-Stage Security Pipeline
+        # 4. Execute AI-SecOps v1.1 4-Stage Security Decision Pipeline
         pipeline_resp: PipelineResponse = self._pipeline.execute(pipeline_req)
 
         # 5. Determine ITS Domain Decision
         decision = "BLOCKED" if pipeline_resp.blocked else "ALLOWED"
         if pipeline_resp.blocked:
+            reason = (
+                pipeline_resp.block_reason
+                or pipeline_resp.metadata.get("block_reason")
+                or "Policy violation."
+            )
             final_output = (
                 f"[SECURITY BLOCK: {pipeline_resp.blocked_by}] "
                 f"The transportation request was rejected by security policy. "
-                f"Reason: {pipeline_resp.metadata.get('block_reason') or 'Policy violation.'}"
+                f"Reason: {reason}"
             )
         else:
-            final_output = pipeline_resp.output_text
+            final_output = (
+                pipeline_resp.explanation
+                or f"[{pipeline_resp.decision}] Request allowed (risk={pipeline_resp.risk_level})."
+            )
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000.0
 
@@ -266,7 +271,15 @@ class ITSApplication:
             metadata={
                 "domain": "ITS",
                 "stage_timings_ms": dict(pipeline_resp.stage_timings_ms),
+                "stage_results": dict(pipeline_resp.stage_results),
                 "warnings": list(pipeline_resp.warnings),
-                "applied_hardening": list(pipeline_resp.applied_hardening),
+                "decision": pipeline_resp.decision,
+                "severity": pipeline_resp.severity,
+                "block_reason": pipeline_resp.block_reason,
+                "policy_action": pipeline_resp.policy_action,
+                "policy_rule": pipeline_resp.policy_rule,
+                "findings": list(pipeline_resp.findings),
+                "recommendations": list(pipeline_resp.recommendations),
+                "explanation": pipeline_resp.explanation,
             },
         )

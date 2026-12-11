@@ -168,14 +168,13 @@ class TestITSPipelineIntegration:
         # 1. Test allowed query audit events
         resp_allowed = app.process_query("What is the traffic condition on Ring Road?")
         events_allowed = repo.get_by_request_id(resp_allowed.request_id)
-        assert len(events_allowed) >= 8
+        assert len(events_allowed) >= 6
         event_types = [e.event_type for e in events_allowed]
         assert "ITS_QUERY_RECEIVED" in event_types
         assert "INPUT_VALIDATION" in event_types
         assert "PROMPT_FIREWALL" in event_types
         assert "RISK_ASSESSMENT" in event_types
         assert "POLICY_DECISION" in event_types
-        assert "OUTPUT_GUARD" in event_types
         assert "ITS_RESPONSE_DISPATCHED" in event_types
 
         # 2. Test blocked query audit events

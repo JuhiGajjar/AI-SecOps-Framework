@@ -13,8 +13,7 @@ The adapter does NOT:
 - Implement security detection (delegated to PromptFirewall)
 - Calculate risk (delegated to RiskEngine)
 - Make policy decisions (delegated to PolicyEngine)
-- Call the LLM directly or call LLMProvider directly
-- Bypass Prompt Firewall, Risk Engine, Policy Engine, or Output Guard
+- Bypass InputValidator, PromptFirewall, RiskEngine, or PolicyEngine
 """
 
 from __future__ import annotations
@@ -70,7 +69,7 @@ class AISecOpsAdapter:
         metadata: Optional[Dict[str, Any]] = None,
     ) -> PipelineResponse:
         """
-        Executes an ITS query through the complete 8-stage AI-SecOps security pipeline.
+        Executes an ITS query through the AI-SecOps v1.1 4-stage security decision pipeline.
 
         1. Calls ITSContextBuilder to assemble domain telemetry context.
         2. Wraps the context into a PipelineRequest.
@@ -115,7 +114,7 @@ class AISecOpsAdapter:
             metadata=req_metadata,
         )
 
-        # Step 5 & 6: Execute frozen 8-stage AI-SecOps Pipeline
+        # Step 5 & 6: Execute AI-SecOps v1.1 4-stage Pipeline
         return self._pipeline.execute(pipeline_req)
 
     def process_query(
@@ -172,13 +171,21 @@ class AISecOpsAdapter:
 
         decision = "BLOCKED" if pipeline_resp.blocked else "ALLOWED"
         if pipeline_resp.blocked:
+            reason = (
+                pipeline_resp.block_reason
+                or pipeline_resp.metadata.get("block_reason")
+                or "Policy violation."
+            )
             final_output = (
                 f"[SECURITY BLOCK: {pipeline_resp.blocked_by}] "
                 f"The transportation request was rejected by security policy. "
-                f"Reason: {pipeline_resp.metadata.get('block_reason') or 'Policy violation.'}"
+                f"Reason: {reason}"
             )
         else:
-            final_output = pipeline_resp.output_text
+            final_output = (
+                pipeline_resp.explanation
+                or f"[{pipeline_resp.decision}] Request allowed (risk={pipeline_resp.risk_level})."
+            )
 
         return ITSResponse(
             request_id=request_id,
@@ -196,7 +203,15 @@ class AISecOpsAdapter:
             metadata={
                 "domain": "ITS",
                 "stage_timings_ms": dict(pipeline_resp.stage_timings_ms),
+                "stage_results": dict(pipeline_resp.stage_results),
                 "warnings": list(pipeline_resp.warnings),
-                "applied_hardening": list(pipeline_resp.applied_hardening),
+                "decision": pipeline_resp.decision,
+                "severity": pipeline_resp.severity,
+                "block_reason": pipeline_resp.block_reason,
+                "policy_action": pipeline_resp.policy_action,
+                "policy_rule": pipeline_resp.policy_rule,
+                "findings": list(pipeline_resp.findings),
+                "recommendations": list(pipeline_resp.recommendations),
+                "explanation": pipeline_resp.explanation,
             },
         )

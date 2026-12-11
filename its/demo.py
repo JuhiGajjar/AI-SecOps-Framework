@@ -4,19 +4,13 @@ ITS Domain Runtime Demo — Complete End-to-End AI-SecOps Integration Runner.
 Demonstrates the full AI-SecOps V2 Intelligent Transportation System lifecycle:
     User ITS Query
     → ITS Data/Context Loaded
-    → AI-SecOps 8-Stage Pipeline Executes:
+    → AI-SecOps v1.1 4-Stage Decision Pipeline Executes:
         1. InputValidator
-        2. PromptBuilder
-        3. PromptFirewall (with ITSTransportationThreatDetector)
-        4. RiskEngine
-        5. PolicyEngine
-        6. PromptHardener
-        7. LLMProvider
-        8. OutputGuard
+        2. PromptFirewall (with ITSTransportationThreatDetector)
+        3. RiskEngine
+        4. PolicyEngine
     → Security Decision Produced (ALLOW / BLOCK)
-    → LLM Response Generated (if allowed)
-    → OutputGuard Validates Response
-    → Final ITS Response Displayed
+    → Final ITS Decision & Evidence Displayed
     → Unified Audit Events Persisted to PostgreSQL
 
 Usage:
@@ -210,7 +204,7 @@ def main() -> None:
     print()
     print_header("AI-SECOPS V2 — INTELLIGENT TRANSPORTATION SYSTEM (ITS)")
     print(f" Active Dataset  : {loader.get_metadata().name} ({loader.get_metadata().format.upper()})")
-    print(f" Security Guard  : FROZEN AI-SecOps 8-Stage Security Middleware")
+    print(f" Security Guard  : AI-SecOps v1.1 4-Stage Security Decision Engine")
     print(f" Detectors       : 7 Core Detectors + ITSTransportationThreatDetector")
     print(f" Audit Storage   : PostgreSQL Audit Repository")
     print_separator()

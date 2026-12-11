@@ -1,8 +1,9 @@
 """
 Security View Component for ITS Dashboard.
 
-Visualizes AI-SecOps 8-stage pipeline enforcement, ITS threat detection categories,
-and security audit logs from PostgreSQL (with non-blocking in-memory fallback).
+Visualizes AI-SecOps v1.1 4-stage pipeline enforcement, runtime stage telemetry,
+ITS threat detection categories, and detailed security audit reports for both
+blocked/malicious and benign/allowed queries.
 """
 
 from __future__ import annotations
@@ -11,18 +12,15 @@ import pandas as pd
 import streamlit as st
 
 from its.dashboard.services.its_dashboard_service import ITSDashboardService
-from its.dashboard.styles.theme import render_badge, render_kpi_card
+from its.dashboard.styles.theme import render_kpi_card
+from its.models.its_models import ITSResponse
 
 
 PIPELINE_STAGES = [
-    ("Stage 1", "InputValidator", "Syntactic schema & payload length verification"),
-    ("Stage 2", "PromptBuilder", "ITS domain context & security system prompt construction"),
-    ("Stage 3", "PromptFirewall", "Detector execution (including ITSTransportationThreatDetector)"),
-    ("Stage 4", "RiskEngine", "Composite risk calculation & threshold evaluation"),
-    ("Stage 5", "PolicyEngine", "Deterministic Allow / Block security policy decision"),
-    ("Stage 6", "PromptHardener", "Instruction boundary defense & anti-leakage injection"),
-    ("Stage 7", "LLMProvider", "Execution against configured LLM model (Skipped on Block)"),
-    ("Stage 8", "OutputGuard", "Post-generation verification & credential masking"),
+    ("Stage 1", "InputValidator", "Syntactic validation, schema checks & payload length verification"),
+    ("Stage 2", "PromptFirewall", "7 core security detectors + ITSTransportationThreatDetector"),
+    ("Stage 3", "RiskEngine", "Composite risk scoring, confidence weighting & risk classification"),
+    ("Stage 4", "PolicyEngine", "Deterministic ALLOW / BLOCK security policy decision & evidence"),
 ]
 
 ITS_THREAT_CATEGORIES = [
@@ -62,20 +60,53 @@ def render_security_view(service: ITSDashboardService) -> None:
 
     st.markdown("---")
 
-    # Pipeline Stage Architecture
-    st.markdown("#### ⚙️ Frozen 8-Stage Security Pipeline Architecture")
-    st.caption("All ITS transportation queries pass strictly through this sequence without exception.")
+    # Pipeline Stage Architecture (v1.1 + Runtime Execution Overlay)
+    st.markdown("#### ⚙️ AI-SecOps v1.1 Security Decision Pipeline")
+    st.caption(
+        "Sequential 4-stage execution: InputValidator → PromptFirewall → RiskEngine → PolicyEngine → ALLOW / BLOCK."
+    )
+
+    last_resp: ITSResponse | None = st.session_state.get("last_its_response")
+    last_timings = last_resp.metadata.get("stage_timings_ms", {}) if last_resp else {}
+    last_results = last_resp.metadata.get("stage_results", {}) if last_resp else {}
+    if last_resp and not last_results and last_resp.pipeline_response is not None:
+        last_results = getattr(last_resp.pipeline_response, "stage_results", {}) or {}
+    if last_resp and not last_timings and last_resp.pipeline_response is not None:
+        last_timings = getattr(last_resp.pipeline_response, "stage_timings_ms", {}) or {}
 
     pipeline_cols = st.columns(4)
     for idx, (stg_num, stg_name, desc) in enumerate(PIPELINE_STAGES):
-        col_target = pipeline_cols[idx % 4]
+        col_target = pipeline_cols[idx]
+        runtime_line = ""
+        border_color = "#334155"
+        if last_resp is not None:
+            stg_info = last_results.get(stg_name)
+            stg_time = last_timings.get(stg_name)
+            executed = stg_name in last_timings or stg_info is not None
+            stg_status = stg_info.get("status") if isinstance(stg_info, dict) else ("EXECUTED" if executed else "SKIPPED")
+            time_str = f"{stg_time:.2f} ms" if isinstance(stg_time, (int, float)) else "—"
+            if not executed:
+                border_color = "#475569"
+                status_color = "#94a3b8"
+            elif str(stg_status).upper() in ("BLOCKED", "FAILED", "THREAT_DETECTED", "ERROR"):
+                border_color = "#ef4444"
+                status_color = "#f87171"
+            else:
+                border_color = "#10b981"
+                status_color = "#34d399"
+            runtime_line = (
+                f'<div style="font-size: 0.72rem; color: {status_color}; margin-top: 8px; font-weight: 600;">'
+                f'Last Run: {stg_status} ({time_str})</div>'
+            )
+
         with col_target:
             st.markdown(
                 f"""
-                <div style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 12px; margin-bottom: 10px; min-height: 120px;">
+                <div style="background: #0f172a; border: 1px solid {border_color}; border-radius: 8px; padding: 12px; margin-bottom: 10px; min-height: 130px;">
                     <div style="font-size: 0.75rem; color: #38bdf8; font-weight: 700;">{stg_num}</div>
                     <div style="font-size: 0.95rem; font-weight: 700; color: #f8fafc; margin-top: 2px;">{stg_name}</div>
                     <div style="font-size: 0.75rem; color: #94a3b8; margin-top: 6px; line-height: 1.3;">{desc}</div>
+                    {runtime_line}
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -92,6 +123,106 @@ def render_security_view(service: ITSDashboardService) -> None:
         for code, cat, scope in ITS_THREAT_CATEGORIES
     ]
     st.dataframe(pd.DataFrame(threat_rows), use_container_width=True, hide_index=True)
+
+    st.markdown("---")
+
+    # Detailed Security Audit Reports (Blocked/Malicious vs Benign/Allowed)
+    st.markdown("#### 📊 Security Audit Reports (Detection & Gap Analysis)")
+    st.caption(
+        "Inspect blocked malicious queries and allowed benign queries to identify detection gaps, "
+        "false positives, and false negatives."
+    )
+
+    reports = service.get_security_audit_reports()
+    rep_summary = reports["summary"]
+    blocked_reports = reports["blocked_reports"]
+    benign_reports = reports["benign_reports"]
+
+    r1, r2, r3, r4 = st.columns(4)
+    with r1:
+        st.metric("Session Queries", rep_summary["total_queries"])
+    with r2:
+        st.metric("Blocked / Malicious", rep_summary["blocked_count"])
+    with r3:
+        st.metric("Benign / Allowed", rep_summary["benign_count"])
+    with r4:
+        st.metric("Allowed w/ Elevated Risk", rep_summary["benign_with_elevated_risk"])
+
+    rep_tab_blocked, rep_tab_benign, rep_tab_gaps = st.tabs([
+        f"🚫 Blocked / Malicious ({len(blocked_reports)})",
+        f"✅ Benign / Allowed ({len(benign_reports)})",
+        "🔍 Detector Coverage & Gaps",
+    ])
+
+    with rep_tab_blocked:
+        if blocked_reports:
+            blocked_df = pd.DataFrame(blocked_reports)[
+                [
+                    "timestamp",
+                    "user_query",
+                    "detected_attacks",
+                    "triggered_detectors",
+                    "risk_score",
+                    "risk_level",
+                    "policy_decision",
+                    "policy_rule",
+                    "blocked_by",
+                    "block_reason",
+                ]
+            ]
+            st.dataframe(blocked_df, use_container_width=True, hide_index=True)
+
+            with st.expander("Inspect Triggered Evidence for Blocked Queries", expanded=False):
+                for item in blocked_reports:
+                    st.markdown(f"**[{item['timestamp']}]** `{item['user_query']}`")
+                    st.caption(
+                        f"Decision: {item['policy_decision']} | Risk: {item['risk_score']} ({item['risk_level']}) | "
+                        f"Rule: {item['policy_rule']} | Reason: {item['block_reason']}"
+                    )
+                    if item["findings"]:
+                        st.dataframe(pd.DataFrame(item["findings"]), use_container_width=True, hide_index=True)
+        else:
+            st.info("No blocked/malicious queries recorded in this session yet.")
+
+    with rep_tab_benign:
+        if benign_reports:
+            benign_df = pd.DataFrame(benign_reports)[
+                [
+                    "timestamp",
+                    "user_query",
+                    "detector_results",
+                    "risk_score",
+                    "risk_level",
+                    "policy_decision",
+                    "policy_rule",
+                    "warnings",
+                    "explanation",
+                    "execution_time_ms",
+                ]
+            ]
+            st.dataframe(benign_df, use_container_width=True, hide_index=True)
+        else:
+            st.info("No benign/allowed queries recorded in this session yet.")
+
+    with rep_tab_gaps:
+        detector_hits = rep_summary.get("detector_hits", {})
+        if detector_hits:
+            st.markdown("##### Triggered Detector Frequency")
+            hits_df = pd.DataFrame(
+                [{"Detector": det, "Trigger Count": cnt} for det, cnt in sorted(detector_hits.items(), key=lambda x: -x[1])]
+            )
+            st.dataframe(hits_df, use_container_width=True, hide_index=True)
+        else:
+            st.info("No detector hits recorded yet in this session.")
+
+        elevated_benign = [
+            b for b in benign_reports if b["risk_score"] > 0.0 or b["warnings"] != "None"
+        ]
+        if elevated_benign:
+            st.markdown("##### ⚠️ Allowed Queries with Elevated Risk or Warnings (Potential False Negatives)")
+            st.dataframe(pd.DataFrame(elevated_benign), use_container_width=True, hide_index=True)
+        elif benign_reports:
+            st.success("All allowed benign queries in this session scored 0.000 risk with no warnings.")
 
     st.markdown("---")
 

@@ -22,6 +22,7 @@ import streamlit as st
 
 import importlib
 import its.dashboard.components.assistant_view as _av
+import its.dashboard.components.dataset_eval_view as _dv
 import its.dashboard.components.incident_view as _iv
 import its.dashboard.components.security_view as _sv
 import its.dashboard.components.traffic_view as _tv
@@ -29,12 +30,14 @@ import its.dashboard.styles.theme as _th
 
 # Ensure long-running Streamlit processes always execute latest component code
 importlib.reload(_av)
+importlib.reload(_dv)
 importlib.reload(_iv)
 importlib.reload(_sv)
 importlib.reload(_tv)
 importlib.reload(_th)
 
 from its.dashboard.components.assistant_view import render_assistant_view
+from its.dashboard.components.dataset_eval_view import render_dataset_eval_view
 from its.dashboard.components.incident_view import render_incident_view
 from its.dashboard.components.security_view import render_security_view
 from its.dashboard.components.traffic_view import render_traffic_view
@@ -70,7 +73,8 @@ def render_sidebar(service: ITSDashboardService) -> None:
 
         st.markdown("---")
         st.markdown("#### 🔒 Security Architecture")
-        st.write("**Middleware:** Frozen 8-Stage Pipeline")
+        st.write("**Middleware:** AI-SecOps v1.1 (4-Stage Decision Engine)")
+        st.write("**Pipeline:** InputValidator → PromptFirewall → RiskEngine → PolicyEngine")
         st.write("**Detector:** ITSTransportationThreatDetector")
         st.write("**Domain Demarcation:** Enclosed Context Envelopes")
 
@@ -135,11 +139,12 @@ def main() -> None:
     render_sidebar(service)
 
     # Main Tabs
-    tab1, tab2, tab3, tab4 = st.tabs([
+    tab1, tab2, tab3, tab4, tab5 = st.tabs([
         "🚦 Traffic Network Overview",
         "⚠️ Incident Monitoring",
         "🤖 AI Transportation Assistant",
         "🛡️ Security Telemetry & Audit",
+        "🧪 Dataset Testing & Inspection",
     ])
 
     with tab1:
@@ -153,6 +158,9 @@ def main() -> None:
 
     with tab4:
         render_security_view(service)
+
+    with tab5:
+        render_dataset_eval_view()
 
 
 if __name__ == "__main__":

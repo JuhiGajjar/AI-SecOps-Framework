@@ -32,3 +32,7 @@ chroma_data/
 reports/
 # unified benchmark raw download cache
 testing/unified_benchmark/raw/
+
+# ITS Dataset Evaluation Cache & Run Artifacts
+its/testing/hf_datasets/
+its/testing/eval_runs/

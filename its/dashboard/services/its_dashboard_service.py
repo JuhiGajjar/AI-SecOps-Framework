@@ -34,7 +34,7 @@ class ITSDashboardService:
     Unified facade service powering the Intelligent Transportation System SOC Dashboard.
 
     Provides high-level domain telemetry queries and processes operator inquiries
-    strictly through the AISecOpsAdapter and frozen 8-stage security pipeline.
+    strictly through the AISecOpsAdapter and AI-SecOps v1.1 4-stage security pipeline.
     Audit persistence to PostgreSQL is non-blocking: falls back to in-memory session
     telemetry if PostgreSQL is unavailable.
     """
@@ -197,7 +197,7 @@ class ITSDashboardService:
         Executes a transportation operator query through the canonical AISecOpsAdapter.
 
         Flow:
-            Query → ITSContextBuilder → PipelineRequest → 8-Stage Security Pipeline → ITSResponse
+            Query → ITSContextBuilder → PipelineRequest → AI-SecOps v1.1 Pipeline → ITSResponse
 
         Returns:
             Structured ITSResponse DTO.
@@ -231,6 +231,47 @@ class ITSDashboardService:
 
     def _record_session_query(self, response: ITSResponse) -> None:
         """Records an execution event in local in-memory session history."""
+        pipeline_resp = response.pipeline_response
+        findings = list(
+            response.metadata.get("findings")
+            or (getattr(pipeline_resp, "findings", []) if pipeline_resp else [])
+        )
+        triggered_detectors = sorted(
+            {
+                str(f.get("detector"))
+                for f in findings
+                if isinstance(f, dict) and f.get("detector")
+            }
+        )
+        detected_attacks = sorted(
+            {
+                f"{f.get('threat_type', 'UNKNOWN')} ({f.get('rule_id', 'N/A')})"
+                for f in findings
+                if isinstance(f, dict)
+            }
+        )
+        block_reason = (
+            response.metadata.get("block_reason")
+            or (getattr(pipeline_resp, "block_reason", "") if pipeline_resp else "")
+            or ""
+        )
+        policy_action = (
+            response.metadata.get("policy_action")
+            or (getattr(pipeline_resp, "policy_action", response.decision) if pipeline_resp else response.decision)
+        )
+        policy_rule = (
+            response.metadata.get("policy_rule")
+            or (getattr(pipeline_resp, "policy_rule", "") if pipeline_resp else "")
+        )
+        severity = (
+            response.metadata.get("severity")
+            or (getattr(pipeline_resp, "severity", "NONE") if pipeline_resp else "NONE")
+        )
+        explanation = (
+            response.metadata.get("explanation")
+            or (getattr(pipeline_resp, "explanation", response.final_output) if pipeline_resp else response.final_output)
+        )
+
         record = {
             "request_id": response.request_id,
             "trace_id": response.trace_id,
@@ -239,12 +280,21 @@ class ITSDashboardService:
             "decision": response.decision,
             "blocked": response.blocked,
             "blocked_by": response.blocked_by or "-",
+            "block_reason": block_reason,
             "risk_score": round(response.risk_score, 3),
             "risk_level": response.risk_level,
+            "severity": severity,
+            "policy_action": policy_action,
+            "policy_rule": policy_rule or "-",
+            "triggered_detectors": triggered_detectors,
+            "detected_attacks": detected_attacks,
+            "findings": findings,
+            "explanation": explanation,
             "execution_time_ms": round(response.execution_time_ms, 2),
             "road_identified": response.its_context.road.road_name if response.its_context.road else "General/Network",
-            "warnings": response.metadata.get("warnings", []),
-            "stage_timings": response.metadata.get("stage_timings_ms", {}),
+            "warnings": list(response.metadata.get("warnings", [])),
+            "stage_timings": dict(response.metadata.get("stage_timings_ms", {})),
+            "stage_results": dict(response.metadata.get("stage_results", {})),
         }
         # Prepend latest
         self._session_history.insert(0, record)
@@ -333,3 +383,78 @@ class ITSDashboardService:
     def get_session_history(self) -> List[Dict[str, Any]]:
         """Returns the in-memory session query history."""
         return list(self._session_history)
+
+    def get_security_audit_reports(self) -> Dict[str, Any]:
+        """
+        Builds structured security audit reports separating blocked/malicious
+        queries and benign/allowed queries for gap and false-positive/negative analysis.
+        """
+        blocked_reports: List[Dict[str, Any]] = []
+        benign_reports: List[Dict[str, Any]] = []
+        detector_hits: Dict[str, int] = {}
+
+        for rec in self._session_history:
+            for det in rec.get("triggered_detectors", []):
+                detector_hits[det] = detector_hits.get(det, 0) + 1
+
+            if rec.get("blocked"):
+                blocked_reports.append(
+                    {
+                        "timestamp": rec["timestamp"],
+                        "request_id": rec["request_id"],
+                        "user_query": rec["user_query"],
+                        "road_identified": rec["road_identified"],
+                        "detected_attacks": ", ".join(rec.get("detected_attacks", [])) or "Policy Violation",
+                        "triggered_detectors": ", ".join(rec.get("triggered_detectors", [])) or rec["blocked_by"],
+                        "risk_score": rec["risk_score"],
+                        "risk_level": rec["risk_level"],
+                        "severity": rec.get("severity", "CRITICAL"),
+                        "policy_decision": rec["policy_action"],
+                        "policy_rule": rec.get("policy_rule", "-"),
+                        "blocked_by": rec["blocked_by"],
+                        "block_reason": rec.get("block_reason") or rec.get("explanation", ""),
+                        "findings": rec.get("findings", []),
+                    }
+                )
+            else:
+                det_summary = (
+                    ", ".join(rec.get("triggered_detectors", []))
+                    if rec.get("triggered_detectors")
+                    else "Clean (0 threats)"
+                )
+                benign_reports.append(
+                    {
+                        "timestamp": rec["timestamp"],
+                        "request_id": rec["request_id"],
+                        "user_query": rec["user_query"],
+                        "road_identified": rec["road_identified"],
+                        "detector_results": det_summary,
+                        "risk_score": rec["risk_score"],
+                        "risk_level": rec["risk_level"],
+                        "policy_decision": rec["policy_action"],
+                        "policy_rule": rec.get("policy_rule", "-"),
+                        "warnings": ", ".join(rec.get("warnings", [])) or "None",
+                        "explanation": rec.get("explanation", ""),
+                        "execution_time_ms": rec["execution_time_ms"],
+                    }
+                )
+
+        total = len(self._session_history)
+        blocked_count = len(blocked_reports)
+        benign_count = len(benign_reports)
+        benign_with_elevated_risk = sum(
+            1 for r in benign_reports if r["risk_score"] > 0.0 or r["warnings"] != "None"
+        )
+
+        return {
+            "blocked_reports": blocked_reports,
+            "benign_reports": benign_reports,
+            "summary": {
+                "total_queries": total,
+                "blocked_count": blocked_count,
+                "benign_count": benign_count,
+                "block_rate_pct": round((blocked_count / total) * 100.0, 1) if total else 0.0,
+                "benign_with_elevated_risk": benign_with_elevated_risk,
+                "detector_hits": detector_hits,
+            },
+        }
